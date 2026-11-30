@@ -104,12 +104,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build:packages
-      - run: node config/scripts/ensure-native-runtime.mjs --runtime=node
+      - run: node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=node
       - name: Unit shard ${{ matrix.shard }}/4
         env:
           ORCA_BALANCE_UNIT_SHARDS: '1'
         run: >
-          node config/scripts/run-vitest.mjs run
+          node config/scripts/test-runtime/execution-policy/run-vitest.mjs run
           --config config/vitest.config.ts
           --shard=${{ matrix.shard }}/4
 
@@ -150,7 +150,7 @@ jobs:
             --tags --prune "+refs/heads/main:refs/remotes/upstream/main"
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build:packages
-      - run: node config/scripts/ensure-native-runtime.mjs --runtime=node
+      - run: node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=node
       # Node, not bun: the materialized release sources call stripTypeScriptTypes
       # (node:module), which bun's shim lacks. Mirrors upstream's plain vitest call.
       - name: Old/new client and server compatibility journeys
