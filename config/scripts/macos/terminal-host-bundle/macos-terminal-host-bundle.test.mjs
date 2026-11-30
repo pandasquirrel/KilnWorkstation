@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-const require = createRequire(new URL('../../macos-terminal-host-bundle.test.mjs', import.meta.url))
+const require = createRequire(new URL('./macos-terminal-host-bundle.cjs', import.meta.url))
 const {
   assembleMacTerminalHost,
   buildMacTerminalHostInfo,
@@ -22,8 +22,8 @@ const {
   findUnresolvedDaemonRequires,
   macTerminalHostPaths,
   parseBuildVersionMinos
-} = require('./macos/terminal-host-bundle/macos-terminal-host-bundle.cjs')
-const electronBuilderConfig = require('../electron-builder.config.cjs')
+} = require('./macos-terminal-host-bundle.cjs')
+const electronBuilderConfig = require('../../../electron-builder.config.cjs')
 
 const usageDescriptions = electronBuilderConfig.mac.extendInfo
 const appInfo = { CFBundleIdentifier: 'com.stablyai.orca', CFBundleShortVersionString: '1.4.300' }
@@ -36,10 +36,11 @@ describe('terminal host Info.plist', () => {
     expect(info).toMatchObject({
       ...usageDescriptions,
       CFBundleIdentifier: 'com.stablyai.orca',
-      // FORK: the helper carries the fork's product name.
-      CFBundleName: 'Kiln',
-      CFBundleDisplayName: 'Kiln',
-      CFBundleExecutable: 'orca-terminal-host',
+      // FORK 2026-11: helper re-branding suspended (upstream self-check requires
+      // these to match MAC_TERMINAL_HOST_*); tracked in customizations.md §8.
+      CFBundleName: 'Orca Agents',
+      CFBundleDisplayName: 'Orca Agents',
+      CFBundleExecutable: 'Orca Agents',
       CFBundleVersion: '0',
       LSMinimumSystemVersion: '13.5',
       LSUIElement: true
@@ -133,7 +134,7 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
       info
     })
     expect(paths).toEqual(macTerminalHostPaths(appPath))
-    expect(paths.bundle).toBe(join(appPath, 'Contents', 'Helpers', 'Orca Terminal Host.app'))
+    expect(paths.bundle).toBe(join(appPath, 'Contents', 'Helpers', 'Orca Agents.app'))
     expect(readFileSync(paths.executable, 'utf8')).toBe('pinned-node')
     expect(statSync(paths.executable).mode & 0o777).toBe(0o755)
     expect(statSync(paths.spawnHelper).mode & 0o777).toBe(0o755)

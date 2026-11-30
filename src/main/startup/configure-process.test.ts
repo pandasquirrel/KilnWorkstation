@@ -83,7 +83,7 @@ describe('patchPackagedProcessPath', () => {
   it('keeps version-manager shims ahead of the inherited PATH', async () => {
     const { app } = await import('electron')
     const { patchPackagedProcessPath } = await import('./configure-process')
-    const { getVersionManagerBinPaths } = await import('../../shared/node-cli-command-resolution')
+    const { getVersionManagerBinPaths } = await import('../../shared/shell/command-resolution/node-cli-command-resolution')
 
     setPlatform('linux')
     Object.defineProperty(app, 'isPackaged', { configurable: true, value: true })
@@ -308,7 +308,7 @@ describe('configureElectronNetworkCompatibility', () => {
 
   it('answers from the marker without reading the settings file', async () => {
     const { shouldDisableHttp2ForElectronNetworking } = await import('./configure-process')
-    const { writeHttp1CompatibilityMarker } = await import('./http1-compatibility-marker')
+    const { writeHttp1CompatibilityMarker } = await import('./network-compatibility/http1-compatibility-marker')
     const userDataPath = createUserDataDir({ electronHttp1CompatibilityMode: false })
     writeHttp1CompatibilityMarker(userDataPath, true)
     rmSync(join(userDataPath, 'orca-data.json'), { force: true })
@@ -326,7 +326,7 @@ describe('configureElectronNetworkCompatibility', () => {
 
   it('lets the environment override the marker', async () => {
     const { shouldDisableHttp2ForElectronNetworking } = await import('./configure-process')
-    const { writeHttp1CompatibilityMarker } = await import('./http1-compatibility-marker')
+    const { writeHttp1CompatibilityMarker } = await import('./network-compatibility/http1-compatibility-marker')
     const userDataPath = createUserDataDir({})
     writeHttp1CompatibilityMarker(userDataPath, true)
 
@@ -337,7 +337,7 @@ describe('configureElectronNetworkCompatibility', () => {
 
   it('scopes a profile marker to the active profile before trusting it', async () => {
     const { shouldDisableHttp2ForElectronNetworking } = await import('./configure-process')
-    const { writeHttp1CompatibilityMarker } = await import('./http1-compatibility-marker')
+    const { writeHttp1CompatibilityMarker } = await import('./network-compatibility/http1-compatibility-marker')
     const userDataPath = mkdtempSync(join(tmpdir(), 'orca-http1-profile-'))
     tempDirs.push(userDataPath)
     createProfileState(userDataPath, 'profile-b', { electronHttp1CompatibilityMode: false })
@@ -348,7 +348,7 @@ describe('configureElectronNetworkCompatibility', () => {
 
   it('uses a matching profile marker even when the legacy JSON is stale', async () => {
     const { shouldDisableHttp2ForElectronNetworking } = await import('./configure-process')
-    const { writeHttp1CompatibilityMarker } = await import('./http1-compatibility-marker')
+    const { writeHttp1CompatibilityMarker } = await import('./network-compatibility/http1-compatibility-marker')
     const userDataPath = mkdtempSync(join(tmpdir(), 'orca-http1-profile-'))
     tempDirs.push(userDataPath)
     createProfileState(userDataPath, 'profile-b', { electronHttp1CompatibilityMode: false })

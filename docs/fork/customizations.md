@@ -10,7 +10,7 @@
 > 均生效。例行跟随上游的吸收不需要新决策日志，但暴露了新的吸收高风险触点
 > 时要补第 7 节。
 
-最后更新：2026-11-11（吸收上游至 v1.4.256 后）
+最后更新：2026-11-27（吸收上游至 v1.4.278，含 Orca Bots 首批模块）
 
 ## 1. 总览
 
@@ -206,30 +206,53 @@ workflow 自动禁用（只留 vendor-ci/vendor-sync）。
    `ORCA_REUSE_PREPARED_NATIVE_RUNTIME=1` 打包即可。
 8. **语义重叠文件**：issue 报告第 2 节每个文件都要人工过一遍，文本能合
    ≠ 行为对。
+9. **2026-11-27 吸收 v1.4.257→v1.4.278（4603 commits，含 Orca Bots）的新触点**：
+   - **无冲突文件也会断**：上游重构常量/模块后，自动合并的文件可能引用
+     已删符号（先例：`check-test-file-runners.mjs` 引用被简化掉的
+     `FORK_UNIT_EXCLUDE`）。吸收后必须跑完整 `pnpm tc`，不能只看冲突清单。
+   - **测试搬迁（UD）三步**：`git ls-tree -r origin/vendor/upstream --name-only | grep <模块>`
+     找源模块新位置 → 修测试 import（TS 省略扩展名，注意
+     `shared/app-environment`→`shared/app-lifecycle/`、
+     `shared/node-cli-command-resolution`→`shared/shell/command-resolution/`、
+     orcad 测试随源进 `host-runtime/`）→ `git add` 新位 + `git rm` 旧位。
+   - **测试 harness 被上游删除时**：不要救活整份旧套件，按 §7.5 抽出 FORK
+     断言写成精简 `*.fork.test.ts` 放源模块旁（先例：orcad-browser-provider）。
+   - **bots 是全新顶层域**（`src/main/bots/`）：与品牌 translate 工厂、
+     userData 隔离无交集，但后续吸收要检查它是否引入新的产品名字面量。
+   - **macOS terminal-host helper 品牌回退**：上游新增 bundle 自洽校验
+     （CFBundleName 必须等于常量），旧字面 `Kiln` 改法失效，本次跟随
+     `Orca Agents`，见 §8 挂起项；对应测试断言已联动改写。
+   - **已自然消亡的 FORK 点（footprint 净减，不要复活）**：dev connector
+     （上游移除该 source）、AutomationRunDetailsPage 面包屑 Kiln（PageFrame
+     重构移除挂载点）。
 
 ## 8. 挂起项与触发条件
 
-| 挂起项                                                             | 现状影响                                                 | 什么时候做                                                                 |
-| ------------------------------------------------------------------ | -------------------------------------------------------- | -------------------------------------------------------------------------- |
-| electron-updater 缓存目录名仍是 `orca-updater`（取 package name）  | 无（更新整体禁用，不访问网络），但与官方版共享缓存目录名 | 自建发布通道时，改自定义 `updaterCacheDirName` 并验证与旧缓存的关系        |
-| 文件关联 ProgID 仍是 `Orca.Markdown`/`Orca.Tabular`                | 与官方版共享 OpenWith 注册；卸载一方可能清掉另一方关联   | 扩大分发前决定是否改 Kiln ProgID（`config/nsis/orca-installer-hooks.nsh`） |
-| Kiln 自建签名发布 feed                                             | 更新功能关闭中                                           | 有签名产物后翻转 `FORK_UPSTREAM_UPDATES_ENABLED`，发布指向 fork            |
-| 冲突自动解的 A/B/C 档方案（rerere 判法入库 + 红线守卫 + draft PR） | 冲突仍需人开 issue 后手工解                              | 用户明确批准后改 vendor-sync 机制（改前必须先问）                          |
-| 安装面板版本号显示 1.4.214                                         | 纯展示；上游 main 的 package.json 停在旧版，tag 才跳版   | Kiln 首次自己 cut release                                                  |
-| `%APPDATA%\Orca` 里旧 Kiln 混用数据                                | 2026-11-04 起 Kiln 改用 `%APPDATA%\Kiln`，旧数据未迁移   | 如需迁移，写一次性迁移并明确来源数据归属（可能与官方版混在一起，默认不迁） |
+| 挂起项                                                                   | 现状影响                                                      | 什么时候做                                                                                                     |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| electron-updater 缓存目录名仍是 `orca-updater`（取 package name）        | 无（更新整体禁用，不访问网络），但与官方版共享缓存目录名      | 自建发布通道时，改自定义 `updaterCacheDirName` 并验证与旧缓存的关系                                            |
+| 文件关联 ProgID 仍是 `Orca.Markdown`/`Orca.Tabular`                      | 与官方版共享 OpenWith 注册；卸载一方可能清掉另一方关联        | 扩大分发前决定是否改 Kiln ProgID（`config/nsis/orca-installer-hooks.nsh`）                                     |
+| Kiln 自建签名发布 feed                                                   | 更新功能关闭中                                                | 有签名产物后翻转 `FORK_UPSTREAM_UPDATES_ENABLED`，发布指向 fork                                                |
+| 冲突自动解的 A/B/C 档方案（rerere 判法入库 + 红线守卫 + draft PR）       | 冲突仍需人开 issue 后手工解                                   | 用户明确批准后改 vendor-sync 机制（改前必须先问）                                                              |
+| 安装面板版本号显示 1.4.214                                               | 纯展示；上游 main 的 package.json 停在旧版，tag 才跳版        | Kiln 首次自己 cut release                                                                                      |
+| `%APPDATA%\Orca` 里旧 Kiln 混用数据                                      | 2026-11-04 起 Kiln 改用 `%APPDATA%\Kiln`，旧数据未迁移        | 如需迁移，写一次性迁移并明确来源数据归属（可能与官方版混在一起，默认不迁）                                     |
+| macOS terminal-host helper 的品牌名（2026-11-27 起回退为 `Orca Agents`） | 隐私弹窗里 helper 显示上游名而非 Kiln；Windows 主力场景无影响 | 上游自洽校验放开常量改写后，连同 `.app` 目录名、sign-ignore 路径一起重新品牌化，并恢复 bundle 测试的 Kiln 断言 |
+| `FORK_UNIT_EXCLUDE` 扩展位（2026-11-27 起为空数组）                      | 无实际排除项，仅保留常量供 check-test-file-runners 引用       | 出现只在 Kiln CI 失败的测试时再填；长期目标是随 runner 架构对齐删除                                            |
 
 ## 9. 决策日志
 
-| 日期       | 决策                                                           | 理由                                                       | 载体                                  |
-| ---------- | -------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------- |
-| 2026-10-26 | vendoring 只 merge 不 rebase/squash                            | 保留上游 SHA，rerere 可复用判法                            | `scripts/vendor/README.md`、CLAUDE.md |
-| 2026-10-26 | 深改点统一 `// FORK:` 标记，footprint 只减不增                 | 每月可审计，目标是做成扩展点向上游提 PR 后删除             | 全仓库                                |
-| 2026-10-28 | 吸收 PR 质量门禁只审 fork footprint（基线=vendor/upstream 尖） | 上游存量 lint 欠账不该挡住吸收；回归归 main 全量通道       | vendor-ci.yml                         |
-| 2026-10-31 | 品牌名运行时改写，catalog 保持上游原样                         | 吸收零冲突、词表单点维护                                   | §2.1                                  |
-| 2026-10-31 | 保留 `orca:` deep-link scheme                                  | 兼容已有链接/OAuth                                         | §2.3                                  |
-| 2026-11-03 | package.json `name` 不改，安装差异用 NSIS `!undef` 收口        | electron-builder 路径全由 name 推导；改名牵动面太大        | §2.3、§3                              |
-| 2026-11-03 | 安装隔离必须实测路径，不看元数据                               | 静默安装曾覆盖官方 Orca 程序文件                           | §3 验收红线                           |
-| 2026-11-04 | userData/单实例锁固定 `%APPDATA%\Kiln`，旧数据不迁移           | 彻底消除与官方版的锁与数据共用；旧数据可能已与官方版混用   | §3、§8                                |
-| 2026-11-04 | 自建 feed 前禁用一切官方更新查询                               | 官方"更新"会装回 Orca，与 Kiln 冲突                        | §4                                    |
-| 2026-11-04 | 架构/决策必须随 PR 记入本文件（跨机/跨人生效）                 | 决策只存在个人记忆里会随机器丢失                           | 本文件顶部维护规则                    |
-| 2026-11-11 | 自动化编辑器新增独立「模型」字段（回显 + 可改）                | 上游模型只在行内二级菜单、表单不可见；创建前需明确运行环境 | §5.2、AutomationModelField.tsx        |
+| 日期       | 决策                                                                                                                 | 理由                                                                                        | 载体                                  |
+| ---------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------- |
+| 2026-10-26 | vendoring 只 merge 不 rebase/squash                                                                                  | 保留上游 SHA，rerere 可复用判法                                                             | `scripts/vendor/README.md`、CLAUDE.md |
+| 2026-10-26 | 深改点统一 `// FORK:` 标记，footprint 只减不增                                                                       | 每月可审计，目标是做成扩展点向上游提 PR 后删除                                              | 全仓库                                |
+| 2026-10-28 | 吸收 PR 质量门禁只审 fork footprint（基线=vendor/upstream 尖）                                                       | 上游存量 lint 欠账不该挡住吸收；回归归 main 全量通道                                        | vendor-ci.yml                         |
+| 2026-10-31 | 品牌名运行时改写，catalog 保持上游原样                                                                               | 吸收零冲突、词表单点维护                                                                    | §2.1                                  |
+| 2026-10-31 | 保留 `orca:` deep-link scheme                                                                                        | 兼容已有链接/OAuth                                                                          | §2.3                                  |
+| 2026-11-03 | package.json `name` 不改，安装差异用 NSIS `!undef` 收口                                                              | electron-builder 路径全由 name 推导；改名牵动面太大                                         | §2.3、§3                              |
+| 2026-11-03 | 安装隔离必须实测路径，不看元数据                                                                                     | 静默安装曾覆盖官方 Orca 程序文件                                                            | §3 验收红线                           |
+| 2026-11-04 | userData/单实例锁固定 `%APPDATA%\Kiln`，旧数据不迁移                                                                 | 彻底消除与官方版的锁与数据共用；旧数据可能已与官方版混用                                    | §3、§8                                |
+| 2026-11-04 | 自建 feed 前禁用一切官方更新查询                                                                                     | 官方"更新"会装回 Orca，与 Kiln 冲突                                                         | §4                                    |
+| 2026-11-04 | 架构/决策必须随 PR 记入本文件（跨机/跨人生效）                                                                       | 决策只存在个人记忆里会随机器丢失                                                            | 本文件顶部维护规则                    |
+| 2026-11-11 | 自动化编辑器新增独立「模型」字段（回显 + 可改）                                                                      | 上游模型只在行内二级菜单、表单不可见；创建前需明确运行环境                                  | §5.2、AutomationModelField.tsx        |
+| 2026-11-27 | 吸收 v1.4.257→v1.4.278（4603 commits），27 冲突全部手工解；helper 品牌名临时回退上游；两个 FORK 点确认自然消亡不复活 | 上游 bundle 自洽校验使字面改名失效；dev connector 与旧 PageFrame 挂载点已被上游移除         | §7.9、§8、terminal-pane/orcad 各文件  |
+| 2026-11-27 | 旧 orcad-browser-provider 测试套件不整体迁移，改写为精简 fork 守护测试                                               | 依赖的 test harness 被上游删除，182 行套件复活成本高于守护价值；FORK 断言是唯一需保留的资产 | orcad-browser-provider.fork.test.ts   |

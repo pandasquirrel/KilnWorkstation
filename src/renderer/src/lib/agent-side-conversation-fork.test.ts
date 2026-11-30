@@ -1,4 +1,4 @@
-import { getDefaultSettings } from '../../../shared/constants'
+import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import type { AgentProviderSessionMetadata } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import { TEST_REPO } from '../store/repos/repo.test-fixture'
 import { makeWorktree } from '../store/slices/worktrees/worktree.test-fixture'
@@ -39,7 +39,6 @@ function makeState(): SideConversationState {
     // FORK: minimal host facts; upstream keeps adding status maps, the fork command reads none of them.
     sshStateByEnvironment: new Map(),
     sshConnectionStates: new Map(),
-    runtimeStatusByEnvironmentId: new Map(),
     worktreesByRepo: {
       'repo-1': [makeWorktree({ id: WORKTREE_ID, repoId: 'repo-1', path: '/home/alice/repo' })]
     }
