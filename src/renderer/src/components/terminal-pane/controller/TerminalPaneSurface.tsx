@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- FORK: side-conversation menu wiring pushes this surface three lines past the upstream cap. */
 import { TerminalRestoringPlaceholder } from '../mounting/TerminalRestoringPlaceholder'
 import { TerminalCrewPortals } from '../../orchestration-crew/TerminalCrewPortals'
 import { terminalPaneMenuAgentIdProps } from '../context-menu/terminal-pane-menu-agent-session-actions'

@@ -31,6 +31,8 @@ describe('stampTrayDevBadge', () => {
     // FORK: the fork tray glyph is 22x22 (square beaver), not the upstream 22x14 wordmark.
     const width = 22
     const height = 22
+    // SAFETY: fakeTemplate builds a minimal test double; the real param type needs native image fields the test never touches.
+    // oxlint-disable-next-line typescript/consistent-type-assertions
     stampTrayDevBadge(fakeTemplate(width, height) as never)
 
     const [bitmap, options] = createFromBitmapMock.mock.calls[0]
@@ -68,6 +70,8 @@ describe('stampTrayDevBadge', () => {
 
     createFromBitmapMock.mockClear()
     const base = fakeTemplate(22, 22)
+    // SAFETY: same minimal test double as above; native image fields are irrelevant to badge stamping.
+    // oxlint-disable-next-line typescript/consistent-type-assertions
     stampTrayDevBadge(base as never, 2)
     expect(base.toBitmap).toHaveBeenCalledWith({ scaleFactor: 2 })
     const [bitmap2x, options2x] = createFromBitmapMock.mock.calls[0]
