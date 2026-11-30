@@ -66,8 +66,7 @@ const {
     themeState,
     tintedMacImage,
     tintTemplateMock: vi.fn(() => tintedMacImage),
-    // SAFETY: empty fixture array; elements are pushed by the module under test, so a cast keeps the mutable element type.
-    // oxlint-disable-next-line typescript/consistent-type-assertions
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: empty fixture array; elements are pushed by the module under test, so a cast keeps the mutable element type.
     trayInstances: [] as FakeTray[]
   }
 })
@@ -142,8 +141,7 @@ function createOptions(
 }
 
 function builtMenuItems(): MenuItem[] {
-  // SAFETY: mock call records are untyped; the test fixtures always pass MenuItem[].
-  // oxlint-disable-next-line typescript/consistent-type-assertions
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: mock call records are untyped; the test fixtures always pass MenuItem[].
   return menuFromTemplateMock.mock.calls.at(-1)?.[0] as MenuItem[]
 }
 
@@ -211,8 +209,7 @@ describe('createSystemTray', () => {
     expect(clickHandler).toBeTypeOf('function')
 
     builtMenuItems()[0].click?.()
-    // SAFETY: toBeTypeOf('function') above narrows at runtime; the mock signature is untyped.
-    // oxlint-disable-next-line typescript/consistent-type-assertions
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: toBeTypeOf('function') above narrows at runtime; the mock signature is untyped.
     ;(clickHandler as () => void)()
     builtMenuItems()[2].click?.()
     expect(options.onOpen).toHaveBeenCalledTimes(2)
