@@ -110,6 +110,8 @@ function renderMenu(overrides: Record<string, unknown> = {}): string {
     onCopyPaneId: vi.fn(),
     canCopyAgentSessionId: false,
     onCopyAgentSessionId: vi.fn(),
+    // FORK: required prop added upstream after this fork-domain suite was moved here.
+    onRestoreTerminalFocus: vi.fn(),
     ...overrides
   }
   return renderToStaticMarkup(React.createElement(TerminalContextMenu, props))
@@ -173,7 +175,7 @@ describe('TerminalContextMenu', () => {
     })
 
     const handoffItem = items.list.find(
-      (item) => childrenText(item.children) === 'Hand Off to Another Agent'
+      (item) => childrenText(item.children) === 'Hand off to agent'
     )
     expect(handoffItem).toBeDefined()
 

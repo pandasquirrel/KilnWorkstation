@@ -7,9 +7,10 @@ import { ConflictSummaryCard, OperationBanner } from './conflict-status-cards'
 import { EmptyState } from './empty-state'
 import { StatusRetryButton } from './status-retry-button'
 import { TooManyChangesBanner } from './too-many-changes-banner'
-import { useStoppedWslHost } from '../../../wsl-host-stopped/use-stopped-wsl-host'
+import { useWslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-host'
 import { WslHostStoppedNotice } from '../../../wsl-host-stopped/WslHostStoppedNotice'
 import { useSourceControlScope } from '../panel/worktree-scope'
+import { shortRefLabel } from '../../../../../../shared/source-control/short-ref-label'
 
 export function SourceControlContentStatus({
   unresolvedConflictCount,
@@ -34,7 +35,8 @@ export function SourceControlContentStatus({
   filterTooLarge,
   hasFilteredUncommittedEntries,
   hasFilteredBranchEntries,
-  filterQuery
+  filterQuery,
+  filterFeedbackInline = true
 }: {
   unresolvedConflictCount: number
   conflictOperation: GitConflictOperation
@@ -59,10 +61,12 @@ export function SourceControlContentStatus({
   hasFilteredUncommittedEntries: boolean
   hasFilteredBranchEntries: boolean
   filterQuery: string
+  /** False when the file-list header renders the filter feedback under itself. */
+  filterFeedbackInline?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  // Why: a stopped host can't answer git, so its read error or "clean" result is not the workspace's.
-  const stoppedWslHost = useStoppedWslHost(worktreeId)
+  // Why: a stopped or still-connecting host can't answer git, so its read error or "clean" result is not the workspace's.
+  const stoppedWslHost = useWslHostReadOutage(worktreeId)
   // Folder sections keep to the plain message and Retry; raw Git output stays in the worktree's own panel.
   const showRawStatusError = useSourceControlScope() === null
   return (
@@ -71,6 +75,7 @@ export function SourceControlContentStatus({
         <WslHostStoppedNotice
           environmentId={stoppedWslHost.environmentId}
           distro={stoppedWslHost.distro}
+          connecting={stoppedWslHost.connecting}
           className="py-6 text-xs"
         />
       )}
@@ -163,13 +168,46 @@ export function SourceControlContentStatus({
             'auto.components.right.sidebar.source.control.content.status.640f6fdb36',
             'This workspace is clean and this branch has no changes ahead of {{value0}}',
             {
-              value0:
-                branchBaseRef ??
-                t('auto.components.right.sidebar.source.control.content.status.8deb86bbec', 'base')
+              value0: branchBaseRef
+                ? shortRefLabel(branchBaseRef)
+                : t(
+                    'auto.components.right.sidebar.source.control.content.status.8deb86bbec',
+                    'base'
+                  )
             }
           )}
         />
       ) : null}
+      {filterFeedbackInline ? (
+        <SourceControlFilterFeedback
+          normalizedFilter={normalizedFilter}
+          filterTooLarge={filterTooLarge}
+          hasFilteredUncommittedEntries={hasFilteredUncommittedEntries}
+          hasFilteredBranchEntries={hasFilteredBranchEntries}
+          filterQuery={filterQuery}
+        />
+      ) : null}
+    </>
+  )
+}
+
+/** Filter results feedback; rendered under the file-list header so typing never moves the input. */
+export function SourceControlFilterFeedback({
+  normalizedFilter,
+  filterTooLarge,
+  hasFilteredUncommittedEntries,
+  hasFilteredBranchEntries,
+  filterQuery
+}: {
+  normalizedFilter: string
+  filterTooLarge: boolean
+  hasFilteredUncommittedEntries: boolean
+  hasFilteredBranchEntries: boolean
+  filterQuery: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
       {filterTooLarge && (
         <EmptyState
           heading={t(

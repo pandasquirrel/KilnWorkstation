@@ -105,7 +105,7 @@ export function AutomationModelField({
     projectedEntry,
     models,
     currentModel,
-    'select',
+    surface,
     t
   )
   // The seed catalog is not the host's list: keep the field locked until the live listing lands,

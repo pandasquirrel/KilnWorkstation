@@ -2,7 +2,7 @@ import type { AgentProviderSessionMetadata } from '../../../shared/agent-session
 import { isResumableTuiAgent } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isAiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { getAgentForkArgv } from '../../../shared/agent-launch/startup/agent-resume-argv'
-import { buildAiVaultForkStartupForWorktree } from './agent-session/resume/history/ai-vault-session-fork-startup'
+import { buildAiVaultCliForkStartupForWorktree } from './agent-session/resume/history/ai-vault-session-fork-startup'
 import { getAiVaultResumeWorkspacePath } from './agent-session/resume/history/ai-vault-resume-shell'
 import type { AiVaultResumeWorktreeArgs } from './agent-session/resume/history/ai-vault-resume-command'
 
@@ -41,7 +41,10 @@ export function buildSideConversationForkCommand(args: {
     return null
   }
   return (
-    buildAiVaultForkStartupForWorktree({
+    // FORK: side conversation is a local CLI fork (never a copied web session),
+    // so copied=false with no web-session owner; upstream split the old builder
+    // into CLI vs copied variants in ai-vault-session-fork-startup.
+    buildAiVaultCliForkStartupForWorktree({
       state: args.state,
       worktreeId: args.worktreeId,
       session: {
@@ -51,7 +54,10 @@ export function buildSideConversationForkCommand(args: {
         // A live pane has no recorded Codex home; the command must not pin one.
         codexHome: null,
         ...(providerSession.transcriptPath ? { filePath: providerSession.transcriptPath } : {})
-      }
+      },
+      copied: false,
+      owner: null,
+      settings: undefined
     })?.command ?? null
   )
 }

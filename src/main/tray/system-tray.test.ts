@@ -36,7 +36,7 @@ const {
   const attentionImage = makeImage('attention')
   const devBadgeImage = makeImage('dev-badge')
   const devBadgeRetinaImage = makeImage('dev-badge-retina')
-  const themeState = { updatedListener: null as (() => void) | null }
+  const themeState: { updatedListener: (() => void) | null } = { updatedListener: null }
   const nativeThemeMock = {
     shouldUseDarkColors: false,
     on: vi.fn((_event: string, listener: () => void) => {
@@ -66,6 +66,7 @@ const {
     themeState,
     tintedMacImage,
     tintTemplateMock: vi.fn(() => tintedMacImage),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: empty fixture array; elements are pushed by the module under test, so a cast keeps the mutable element type.
     trayInstances: [] as FakeTray[]
   }
 })
@@ -140,6 +141,7 @@ function createOptions(
 }
 
 function builtMenuItems(): MenuItem[] {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: mock call records are untyped; the test fixtures always pass MenuItem[].
   return menuFromTemplateMock.mock.calls.at(-1)?.[0] as MenuItem[]
 }
 
@@ -207,6 +209,7 @@ describe('createSystemTray', () => {
     expect(clickHandler).toBeTypeOf('function')
 
     builtMenuItems()[0].click?.()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: toBeTypeOf('function') above narrows at runtime; the mock signature is untyped.
     ;(clickHandler as () => void)()
     builtMenuItems()[2].click?.()
     expect(options.onOpen).toHaveBeenCalledTimes(2)

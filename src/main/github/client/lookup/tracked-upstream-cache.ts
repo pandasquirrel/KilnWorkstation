@@ -1,8 +1,12 @@
-import type { GitReviewBranchSource } from '../../../../shared/git/remotes/git-review-branch-source'
+import type {
+  GitReviewBranchSource,
+  GitReviewBranchSourceResolver
+} from '../../../../shared/git/remotes/git-review-branch-source'
 import { splitRemoteBranchName } from '../../../../shared/git/remotes/git-remote-branch-name'
-import type { OwnerRepo } from '../../gh-utils'
-import { readLocalGitConfigSignature } from '../../local-git-config-signature'
-import { githubRepoIdentityKey } from '../../../../shared/github/repository-identity-key'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import { readLocalGitConfigSignature } from '../../repositories/local-git-config-signature'
+import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
+import { getCanonicalRepoKey } from '../../../git/repositories/canonical-repo-key'
 export type TrackedUpstreamBranch = {
   remoteName: string
   branchName: string
@@ -10,13 +14,17 @@ export type TrackedUpstreamBranch = {
 
 export const TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS = 30_000
 
-export const TRACKED_UPSTREAM_SNAPSHOT_CACHE_MAX_ENTRIES = 512
+// Keyed per canonical repository (git common dir) rather than per worktree.
+export const TRACKED_UPSTREAM_SNAPSHOT_CACHE_MAX_ENTRIES = 64
 
 export type TrackedUpstreamSnapshotCacheEntry = {
   expiresAt: number
   gitConfigSignature?: string
+  /** Signatures embed per-worktree config paths; they only compare equal against the worktree that recorded them. */
+  gitConfigSignatureRepoPath?: string
   upstreamsByBranchName: Map<string, TrackedUpstreamBranch | null>
   reviewSources?: Map<string, GitReviewBranchSource | Error>
+  reviewSourceResolver?: GitReviewBranchSourceResolver
 }
 
 export type TrackedUpstreamSnapshotProbeResult = {
@@ -25,6 +33,7 @@ export type TrackedUpstreamSnapshotProbeResult = {
   probeFailed: boolean
   upstreamsByBranchName: Map<string, TrackedUpstreamBranch | null>
   reviewSources?: Map<string, GitReviewBranchSource | Error>
+  reviewSourceResolver?: GitReviewBranchSourceResolver
 }
 
 export const trackedUpstreamSnapshotCache = new Map<string, TrackedUpstreamSnapshotCacheEntry>()
@@ -63,24 +72,6 @@ export function pruneTrackedUpstreamSnapshotCache(now: number): void {
     }
     trackedUpstreamSnapshotCache.delete(oldestKey)
   }
-}
-
-export function _getTrackedUpstreamBranchCacheSizesForTests(): {
-  snapshots: number
-  inFlight: number
-  generations: number
-} {
-  return {
-    snapshots: trackedUpstreamSnapshotCache.size,
-    inFlight: trackedUpstreamSnapshotInFlight.size,
-    generations: trackedUpstreamSnapshotGenerations.size
-  }
-}
-
-export function __resetTrackedUpstreamBranchCacheForTests(): void {
-  trackedUpstreamSnapshotCache.clear()
-  trackedUpstreamSnapshotInFlight.clear()
-  trackedUpstreamSnapshotGenerations.clear()
 }
 
 export function parseTrackedUpstreamBranch(upstreamRef: string): TrackedUpstreamBranch | null {
@@ -130,7 +121,7 @@ export async function doesTrackedUpstreamCacheConfigSignatureMatch(
     return true
   }
   const currentSignature = await readLocalGitConfigSignature({
-    repoPath,
+    repoPath: cached.gitConfigSignatureRepoPath ?? repoPath,
     connectionId: connectionId ?? null,
     ...localGitOptions
   })
@@ -146,4 +137,15 @@ export function getTrackedUpstreamBranchCacheKey(
     ? `ssh:${connectionId}`
     : `local:${localGitOptions.wslDistro ?? 'host'}`
   return [runtimeKey, repoPath].join('\0')
+}
+
+export async function resolveTrackedUpstreamBranchCacheKey(
+  repoPath: string,
+  connectionId?: string | null,
+  localGitOptions: { wslDistro?: string } = {}
+): Promise<string> {
+  if (connectionId) {
+    return getTrackedUpstreamBranchCacheKey(repoPath, connectionId, localGitOptions)
+  }
+  return getCanonicalRepoKey(repoPath, localGitOptions)
 }
