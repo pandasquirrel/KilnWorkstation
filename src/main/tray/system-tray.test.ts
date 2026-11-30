@@ -66,7 +66,9 @@ const {
     themeState,
     tintedMacImage,
     tintTemplateMock: vi.fn(() => tintedMacImage),
-    trayInstances: [] satisfies FakeTray[]
+    // SAFETY: empty fixture array; elements are pushed by the module under test, so a cast keeps the mutable element type.
+    // oxlint-disable-next-line typescript/consistent-type-assertions
+    trayInstances: [] as FakeTray[]
   }
 })
 
