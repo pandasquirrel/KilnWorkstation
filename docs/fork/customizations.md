@@ -10,7 +10,7 @@
 > 均生效。例行跟随上游的吸收不需要新决策日志，但暴露了新的吸收高风险触点
 > 时要补第 7 节。
 
-最后更新：2026-11-27（吸收上游至 v1.4.278，含 Orca Bots 首批模块）
+最后更新：2026-11-30（吸收 v1.4.278 后固化 CI 环境红灯定性，main 定制守护全绿）
 
 ## 1. 总览
 
@@ -225,19 +225,35 @@ workflow 自动禁用（只留 vendor-ci/vendor-sync）。
    - **已自然消亡的 FORK 点（footprint 净减，不要复活）**：dev connector
      （上游移除该 source）、AutomationRunDetailsPage 面包屑 Kiln（PageFrame
      重构移除挂载点）。
+10. **main 上 vendor-ci 的已知环境红灯（2026-11-30 定性，非 fork 代码回归）**：
+    - `full-test` 分片 3 的 6 个失败：`bash-prompt-command-composition`（5，
+      纯上游测试、fork 零改动，依赖定制 `ubuntu-slim` runner 的 bash-preexec
+      行为，标准 ubuntu-latest 不满足；Windows 本地 skip）与
+      `daemon-host-path-budget`（1，Windows conpty 概念在 Linux runner 不成立，
+      Windows 本地通过）。根因是 fork 无上游组织级定制 runner。
+    - `cross-version-test` 的 2 个失败：partial clone 的 promisor remote 指向
+      fork origin，缺上游历史 tag 对象（`upload-pack: not our ref`）；fork 无
+      自身发布序列，该测试矩阵全部是上游版本兼容性。
+    - `lock (windows-2025)` 的 node-gyp 失败：标准 runner 编译
+      `@vscode/windows-process-tree` 的长期环境问题，自 2026-11-04 起 main 一直
+      如此，非 required 检查，不阻塞 PR 合并。
+    - 处置原则：这些不覆盖任何 fork 定制，吸收时不要当作冲突回归排查；若需要
+      main 全绿，用 `FORK_UNIT_EXCLUDE`（vitest 与 mirror 审计同时豁免）和
+      job 级 `if: false` 处理，排除项必须带恢复条件注释。
 
 ## 8. 挂起项与触发条件
 
-| 挂起项                                                                   | 现状影响                                                      | 什么时候做                                                                                                     |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| electron-updater 缓存目录名仍是 `orca-updater`（取 package name）        | 无（更新整体禁用，不访问网络），但与官方版共享缓存目录名      | 自建发布通道时，改自定义 `updaterCacheDirName` 并验证与旧缓存的关系                                            |
-| 文件关联 ProgID 仍是 `Orca.Markdown`/`Orca.Tabular`                      | 与官方版共享 OpenWith 注册；卸载一方可能清掉另一方关联        | 扩大分发前决定是否改 Kiln ProgID（`config/nsis/orca-installer-hooks.nsh`）                                     |
-| Kiln 自建签名发布 feed                                                   | 更新功能关闭中                                                | 有签名产物后翻转 `FORK_UPSTREAM_UPDATES_ENABLED`，发布指向 fork                                                |
-| 冲突自动解的 A/B/C 档方案（rerere 判法入库 + 红线守卫 + draft PR）       | 冲突仍需人开 issue 后手工解                                   | 用户明确批准后改 vendor-sync 机制（改前必须先问）                                                              |
-| 安装面板版本号显示 1.4.214                                               | 纯展示；上游 main 的 package.json 停在旧版，tag 才跳版        | Kiln 首次自己 cut release                                                                                      |
-| `%APPDATA%\Orca` 里旧 Kiln 混用数据                                      | 2026-11-04 起 Kiln 改用 `%APPDATA%\Kiln`，旧数据未迁移        | 如需迁移，写一次性迁移并明确来源数据归属（可能与官方版混在一起，默认不迁）                                     |
-| macOS terminal-host helper 的品牌名（2026-11-27 起回退为 `Orca Agents`） | 隐私弹窗里 helper 显示上游名而非 Kiln；Windows 主力场景无影响 | 上游自洽校验放开常量改写后，连同 `.app` 目录名、sign-ignore 路径一起重新品牌化，并恢复 bundle 测试的 Kiln 断言 |
-| `FORK_UNIT_EXCLUDE` 扩展位（2026-11-27 起为空数组）                      | 无实际排除项，仅保留常量供 check-test-file-runners 引用       | 出现只在 Kiln CI 失败的测试时再填；长期目标是随 runner 架构对齐删除                                            |
+| 挂起项                                                                   | 现状影响                                                                                                     | 什么时候做                                                                                                     |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| electron-updater 缓存目录名仍是 `orca-updater`（取 package name）        | 无（更新整体禁用，不访问网络），但与官方版共享缓存目录名                                                     | 自建发布通道时，改自定义 `updaterCacheDirName` 并验证与旧缓存的关系                                            |
+| 文件关联 ProgID 仍是 `Orca.Markdown`/`Orca.Tabular`                      | 与官方版共享 OpenWith 注册；卸载一方可能清掉另一方关联                                                       | 扩大分发前决定是否改 Kiln ProgID（`config/nsis/orca-installer-hooks.nsh`）                                     |
+| Kiln 自建签名发布 feed                                                   | 更新功能关闭中                                                                                               | 有签名产物后翻转 `FORK_UPSTREAM_UPDATES_ENABLED`，发布指向 fork                                                |
+| 冲突自动解的 A/B/C 档方案（rerere 判法入库 + 红线守卫 + draft PR）       | 冲突仍需人开 issue 后手工解                                                                                  | 用户明确批准后改 vendor-sync 机制（改前必须先问）                                                              |
+| 安装面板版本号显示 1.4.214                                               | 纯展示；上游 main 的 package.json 停在旧版，tag 才跳版                                                       | Kiln 首次自己 cut release                                                                                      |
+| `%APPDATA%\Orca` 里旧 Kiln 混用数据                                      | 2026-11-04 起 Kiln 改用 `%APPDATA%\Kiln`，旧数据未迁移                                                       | 如需迁移，写一次性迁移并明确来源数据归属（可能与官方版混在一起，默认不迁）                                     |
+| macOS terminal-host helper 的品牌名（2026-11-27 起回退为 `Orca Agents`） | 隐私弹窗里 helper 显示上游名而非 Kiln；Windows 主力场景无影响                                                | 上游自洽校验放开常量改写后，连同 `.app` 目录名、sign-ignore 路径一起重新品牌化，并恢复 bundle 测试的 Kiln 断言 |
+| `FORK_UNIT_EXCLUDE` 扩展位（2026-11-27 起为空数组）                      | 无实际排除项，仅保留常量供 check-test-file-runners 引用                                                      | 出现只在 Kiln CI 失败的测试时再填；长期目标是随 runner 架构对齐删除                                            |
+| vendor-ci 的 3 类环境红灯（2026-11-30 起登记，详见 §7.10）               | main 的 full-test 分片 3、cross-version、windows lock 非全绿；均不覆盖 fork 定制，verify 门禁与 3/4 分片为绿 | 需要 main 形式全绿时走 §7.10 的排除方案；治本需 self-hosted runner 或 promisor 改造，用户明确前不投入          |
 
 ## 9. 决策日志
 
