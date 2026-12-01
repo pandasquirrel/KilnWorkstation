@@ -240,6 +240,18 @@ workflow 自动禁用（只留 vendor-ci/vendor-sync）。
     - 处置原则：这些不覆盖任何 fork 定制，吸收时不要当作冲突回归排查；若需要
       main 全绿，用 `FORK_UNIT_EXCLUDE`（vitest 与 mirror 审计同时豁免）和
       job 级 `if: false` 处理，排除项必须带恢复条件注释。
+11. **吸收 PR 必须开在 `vendor/sync-latest` 分支（2026-12-01 实测教训）**：
+    vendor-ci.yml 的 verify job 对 `head_ref == vendor/sync-latest` 用上游足迹
+    基线（`ORCA_CODE_QUALITY_BASE=merge-base(upstream)`），合并进来的上游 lint
+    债不计入新增；其他分支名走 main 基线，上游既有 warning 会被当成新增阻塞
+    （#36 因此关闭，同一 merge commit 迁回 sync-latest 开 #37 后通过）。
+    正确流程：sync-latest 快进到最新 main → merge upstream → 同分支开 PR，
+    禁止新建 `vendor/absorb-*` 类分支做吸收。
+12. **吸收 PR 验证全绿后直接开正式 PR，不要留 draft（2026-12-01 实测）**：
+    草稿 PR 的 Merge 按钮禁用，全绿也无法合并，需额外 `gh pr ready` 转正，
+    #37 因此被临时阻止。draft 只在验证未完成时临时使用。网络受阻时 git 加
+    `-c http.proxy=http://127.0.0.1:10808`、gh 前置 `HTTPS_PROXY` 走系统代理，
+    直连重试耗尽不要无限等待，代理仍不通才挂 Needs you。
 
 ## 8. 挂起项与触发条件
 
