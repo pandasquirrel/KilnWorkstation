@@ -43,8 +43,8 @@ function useLocalAppData(dir: string): void {
   process.env.LOCALAPPDATA = dir
 }
 
-function materializedHostRoot(): string {
-  const host = materializeRelocatedDaemonHost()
+async function materializedHostRoot(): Promise<string> {
+  const host = await materializeRelocatedDaemonHost()
   if (!host) {
     throw new Error('fixture host was not materialized')
   }
@@ -95,22 +95,22 @@ afterEach(() => {
 })
 
 describe('relocated daemon host path budget', () => {
-  it('falls back to the install-dir host instead of copying a host conpty cannot load from', () => {
+  it('falls back to the install-dir host instead of copying a host conpty cannot load from', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     useLocalAppData(join(tempDir, 'l'.repeat(DAEMON_HOST_NATIVE_PATH_BUDGET - tempDir.length)))
-    expect(materializeRelocatedDaemonHost()).toBeNull()
+    expect(await materializeRelocatedDaemonHost()).toBeNull()
     expect(existsSync(join(localAppDataDir, 'Kiln'))).toBe(false)
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('too deep for conpty.dll'))
   })
 
-  it('replaces a published build whose name pushes conpty over the limit', () => {
-    const hostRoot = materializedHostRoot()
+  it('replaces a published build whose name pushes conpty over the limit', async () => {
+    const hostRoot = await materializedHostRoot()
     const overBudget = join(dirname(hostRoot), `build-${'x'.repeat(200)}`)
     // The fixture deliberately exceeds MAX_PATH, so rename through the extended-length prefix.
     renameWithRetry(`\\\\?\\${hostRoot}`, `\\\\?\\${overBudget}`)
     expect(getRelocatedDaemonHost()).toBeNull()
 
-    expect(materializedHostRoot()).not.toBe(overBudget)
+    expect(await materializedHostRoot()).not.toBe(overBudget)
     expect(publishedBuilds()).toHaveLength(2)
   })
 })

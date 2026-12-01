@@ -112,6 +112,18 @@ vi.mock('./tray-dev-badge', () => ({
   stampTrayDevBadge: stampDevBadgeMock
 }))
 
+// FORK: retained test (upstream deleted it, §7.5). Upstream #41260 moved the macOS menu bar
+// behind a rollout-backed host choice; pin the classic in-process path so the retained
+// label/tooltip assertions keep covering the fork's product-name behavior.
+vi.mock('./mac-menu-bar-host', () => ({
+  awaitMacIconShown: vi.fn(),
+  inProcessMenuBarHost: () => 'in-process',
+  launchMacMenuBarHost: () => 'in-process',
+  markMacIconShown: vi.fn(),
+  markMacMenuBarHelperUnavailable: vi.fn(),
+  reportMenuBarHost: vi.fn()
+}))
+
 type TrayModule = typeof SystemTrayModule
 type MenuItem = { label?: string; type?: string; click?: () => void }
 
@@ -131,6 +143,8 @@ function createOptions(
 ) {
   return {
     appIcon: 'classic',
+    // FORK: retained test (upstream deleted it, §7.5); follow the current SystemTrayOptions contract.
+    installId: null,
     isDevInstance: overrides.isDevInstance ?? false,
     devInstanceLabel: overrides.devInstanceLabel ?? null,
     onOpen: vi.fn(),
