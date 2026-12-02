@@ -10,7 +10,7 @@
 > 均生效。例行跟随上游的吸收不需要新决策日志，但暴露了新的吸收高风险触点
 > 时要补第 7 节。
 
-最后更新：2026-11-30（吸收 v1.4.278 后固化 CI 环境红灯定性，main 定制守护全绿）
+最后更新：2026-12-02（吸收 v1.4.284；修复漏登的 fork 契约守护测试红灯，见 §7.10 第 4 类）
 
 ## 1. 总览
 
@@ -237,6 +237,15 @@ workflow 自动禁用（只留 vendor-ci/vendor-sync）。
     - `lock (windows-2025)` 的 node-gyp 失败：标准 runner 编译
       `@vscode/windows-process-tree` 的长期环境问题，自 2026-11-04 起 main 一直
       如此，非 required 检查，不阻塞 PR 合并。
+    - **第 4 类（fork 自有测试，2026-12-02 补登并已修复）**：
+      `local-build-compatibility-contract.fork.test.ts` 硬编码 pin 了
+      `daemonProtocolVersion: 62`，上游协议号持续演进（v1.4.284 已到 67），自
+      #37 吸收（2026-12-01）起 main 一直红，前 3 类定性时漏登。与纯环境红灯
+      不同，这是 fork 守护测试自身的脆弱断言。同日 hotfix 移除协议号 pin：
+      TS/JSON 对齐已由 `toEqual` 守护、fork 身份由 `appId` 断言守护、向后兼容
+      由 `attachableDaemonProtocolVersions.toContain(62)` 守护，pin 演进值不增加
+      任何守护价值。**教训：fork 守护测试只 pin fork 自己拥有的身份字段，禁止
+      pin 上游持续演进的版本号。**
     - 处置原则：这些不覆盖任何 fork 定制，吸收时不要当作冲突回归排查；若需要
       main 全绿，用 `FORK_UNIT_EXCLUDE`（vitest 与 mirror 审计同时豁免）和
       job 级 `if: false` 处理，排除项必须带恢复条件注释。
@@ -284,3 +293,4 @@ workflow 自动禁用（只留 vendor-ci/vendor-sync）。
 | 2026-11-11 | 自动化编辑器新增独立「模型」字段（回显 + 可改）                                                                      | 上游模型只在行内二级菜单、表单不可见；创建前需明确运行环境                                  | §5.2、AutomationModelField.tsx        |
 | 2026-11-27 | 吸收 v1.4.257→v1.4.278（4603 commits），27 冲突全部手工解；helper 品牌名临时回退上游；两个 FORK 点确认自然消亡不复活 | 上游 bundle 自洽校验使字面改名失效；dev connector 与旧 PageFrame 挂载点已被上游移除         | §7.9、§8、terminal-pane/orcad 各文件  |
 | 2026-11-27 | 旧 orcad-browser-provider 测试套件不整体迁移，改写为精简 fork 守护测试                                               | 依赖的 test harness 被上游删除，182 行套件复活成本高于守护价值；FORK 断言是唯一需保留的资产 | orcad-browser-provider.fork.test.ts   |
+| 2026-12-02 | fork 守护测试禁止 pin 上游演进版本号；移除契约测试的 daemonProtocolVersion 硬编码                                   | pin 62 被上游升到 67 顶红（#37 起漏登）；身份/对齐/兼容三层断言已覆盖守护意图，pin 只制造反复红灯 | local-build-compatibility-contract.fork.test.ts、§7.10 |
