@@ -259,6 +259,8 @@ pub struct PtySession {
     pub session_id: String,
     pub incarnation_id: String,
     pub pid: Option<u32>,
+    #[cfg(unix)]
+    pid_start_identity: Option<u64>,
     pub created_at: u64,
     pub launch_agent: Option<String>,
     pub pane_key: Option<String>,
@@ -409,11 +411,15 @@ impl PtySession {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
+        #[cfg(unix)]
+        let pid_start_identity = pid.and_then(process_inspect::process_start_identity);
         let incarnation_id = Uuid::new_v4().to_string();
         let session = Arc::new(Self {
             session_id: req.session_id.clone(),
             incarnation_id: incarnation_id.clone(),
             pid,
+            #[cfg(unix)]
+            pid_start_identity,
             created_at: now_ms,
             launch_agent: req.launch_agent.clone(),
             pane_key,
@@ -545,22 +551,33 @@ impl PtySession {
                         }
                         Err(_) => break,
                         Ok(n) => {
-                            let chunk = &buf[..n];
-                            if session_ref.startup_query_authority.load(Ordering::Acquire) {
-                                // Answer ConPTY startup CPR/DA1 queries before a renderer attaches so
-                                // Windows ConPTY does not stall waiting for cursor position reports.
-                                let (answer_cpr, answer_da1) =
-                                    scan_startup_queries(&mut query_carry, chunk);
+                            let raw_chunk = &buf[..n];
+                            let filtered_buf: Vec<u8>;
+                            let chunk: &[u8] = if session_ref
+                                .startup_query_authority
+                                .load(Ordering::Acquire)
+                            {
+                                // Answer and strip ConPTY startup CPR/DA1 queries before a renderer attaches so
+                                // Windows ConPTY does not stall AND xterm.js does not send duplicate replies
+                                // into PowerShell PSReadLine stdin.
+                                let (filtered, answer_cpr, answer_da1) =
+                                    filter_startup_queries(&mut query_carry, raw_chunk);
                                 if answer_cpr {
                                     let _ = session_ref.write_raw(b"\x1b[1;1R");
                                 }
                                 if answer_da1 {
                                     let _ = session_ref.write_raw(b"\x1b[?1;2c");
                                 }
+                                filtered_buf = filtered;
+                                &filtered_buf
                             } else if !query_carry.is_empty() {
-                                query_carry.clear();
-                                query_carry.shrink_to_fit();
-                            }
+                                let mut combined = std::mem::take(&mut query_carry);
+                                combined.extend_from_slice(raw_chunk);
+                                filtered_buf = combined;
+                                &filtered_buf
+                            } else {
+                                raw_chunk
+                            };
                             #[cfg(windows)]
                             {
                                 let (lock, cv) = &*win_ready_reader;
@@ -708,7 +725,13 @@ impl PtySession {
         let mut reader = std::fs::File::from(reader_fd);
         let writer: Box<dyn Write + Send> = Box::new(std::fs::File::from(writer_fd));
         let master = PtyMasterHandle::Adopted(fd);
-        let killer: Box<dyn ChildKiller + Send + Sync> = Box::new(AdoptedChildKiller(meta.pid));
+        let pid_start_identity = meta
+            .pid_start_identity
+            .or_else(|| meta.pid.and_then(process_inspect::process_start_identity));
+        let killer: Box<dyn ChildKiller + Send + Sync> = Box::new(AdoptedChildKiller {
+            pid: meta.pid,
+            start_identity: pid_start_identity,
+        });
 
         let mut emulator = HeadlessEmulator::new(cols, rows, meta.cwd.clone());
         if !meta.scrollback_ansi.is_empty() {
@@ -717,13 +740,18 @@ impl PtySession {
         if !meta.snapshot_ansi.is_empty() {
             emulator.feed(meta.snapshot_ansi.as_bytes());
         }
+        if !meta.rehydrate_sequences.is_empty() {
+            emulator.feed(meta.rehydrate_sequences.as_bytes());
+        }
 
+        let initial_utf8_carry = meta.utf8_carry;
         let session_id = meta.session_id.clone();
         let incarnation_id = meta.incarnation_id.clone();
         let session = Arc::new(Self {
             session_id: session_id.clone(),
             incarnation_id: incarnation_id.clone(),
             pid: meta.pid,
+            pid_start_identity,
             created_at: meta.created_at,
             launch_agent: meta.launch_agent,
             pane_key: meta.pane_key,
@@ -762,7 +790,7 @@ impl PtySession {
             .name(format!("orca-pty-{session_id}"))
             .spawn(move || {
                 let mut buf = [0u8; 16 * 1024];
-                let mut utf8_carry: Vec<u8> = Vec::new();
+                let mut utf8_carry: Vec<u8> = initial_utf8_carry;
                 loop {
                     if session_ref.handed_over.load(Ordering::Acquire) {
                         break;
@@ -920,6 +948,7 @@ impl PtySession {
             session_id: self.session_id.clone(),
             incarnation_id: self.incarnation_id.clone(),
             pid: self.pid,
+            pid_start_identity: self.pid_start_identity,
             cols: snap.cols,
             rows: snap.rows,
             created_at: self.created_at,
@@ -929,7 +958,10 @@ impl PtySession {
             launch_note: self.launch_note(),
             snapshot_ansi: snap.snapshot_ansi,
             scrollback_ansi: snap.scrollback_ansi,
+            rehydrate_sequences: snap.rehydrate_sequences,
+            utf8_carry: Vec::new(),
             output_sequence: snap.output_sequence.unwrap_or(0),
+            agent_owners: Vec::new(),
         };
         Some((fd, meta))
     }
@@ -1075,11 +1107,16 @@ impl PtySession {
         #[cfg(unix)]
         if was_alive {
             if let Some(pid) = self.pid.filter(|&p| p > 0 && p <= i32::MAX as u32) {
-                // Signal the entire PTY process group so grandchildren don't hold the slave FD open.
-                // SAFETY: -pid targets the session's process group while the child is still live.
-                unsafe {
-                    libc::kill(-(pid as libc::pid_t), libc::SIGHUP);
-                    libc::kill(-(pid as libc::pid_t), libc::SIGTERM);
+                let identity_matches = self
+                    .pid_start_identity
+                    .is_some_and(|exp| process_inspect::process_start_identity(pid) == Some(exp));
+                if identity_matches {
+                    // Signal the entire PTY process group so grandchildren don't hold the slave FD open.
+                    // SAFETY: pid and start_identity were verified to match this session's root process.
+                    unsafe {
+                        libc::kill(-(pid as libc::pid_t), libc::SIGHUP);
+                        libc::kill(-(pid as libc::pid_t), libc::SIGTERM);
+                    }
                 }
             }
         }
@@ -1337,7 +1374,7 @@ impl PtySession {
         }
     }
 
-    pub fn session_info(&self) -> SessionInfo {
+    pub fn session_info(&self, agent_session_owners: Vec<Value>) -> SessionInfo {
         let (cols, rows) = self.size();
         let alive = self.is_alive();
         SessionInfo {
@@ -1354,6 +1391,7 @@ impl PtySession {
             cols,
             rows,
             created_at: self.created_at,
+            agent_session_owners,
         }
     }
 
@@ -1410,7 +1448,7 @@ fn release_allocator_memory() {
 #[cfg(not(target_os = "macos"))]
 fn release_allocator_memory() {}
 
-fn scan_startup_queries(query_carry: &mut Vec<u8>, chunk: &[u8]) -> (bool, bool) {
+fn filter_startup_queries(query_carry: &mut Vec<u8>, chunk: &[u8]) -> (Vec<u8>, bool, bool) {
     let scan_buf: Vec<u8>;
     let scan: &[u8] = if query_carry.is_empty() {
         chunk
@@ -1418,26 +1456,41 @@ fn scan_startup_queries(query_carry: &mut Vec<u8>, chunk: &[u8]) -> (bool, bool)
         scan_buf = [&query_carry[..], chunk].concat();
         &scan_buf
     };
-    let cpr_end = scan
-        .windows(4)
-        .rposition(|w| w == b"\x1b[6n")
-        .map(|i| i + 4);
-    let da1_end = scan
-        .windows(3)
-        .rposition(|w| w == b"\x1b[c")
-        .map(|i| i + 3)
-        .max(
-            scan.windows(4)
-                .rposition(|w| w == b"\x1b[0c")
-                .map(|i| i + 4),
-        );
-    // Keep only the unmatched tail of scan (at most 3 bytes) so multi-byte
-    // split queries match and completed queries are never answered twice.
-    let consumed = cpr_end.unwrap_or(0).max(da1_end.unwrap_or(0));
-    let tail_start = consumed.max(scan.len().saturating_sub(3));
     query_carry.clear();
-    query_carry.extend_from_slice(&scan[tail_start..]);
-    (cpr_end.is_some(), da1_end.is_some())
+    let mut out = Vec::with_capacity(scan.len());
+    let mut answer_cpr = false;
+    let mut answer_da1 = false;
+    let mut i = 0;
+    while i < scan.len() {
+        let rest = &scan[i..];
+        if rest.starts_with(b"\x1b[6n") {
+            answer_cpr = true;
+            i += 4;
+            continue;
+        }
+        if rest.starts_with(b"\x1b[0c") {
+            answer_da1 = true;
+            i += 4;
+            continue;
+        }
+        if rest.starts_with(b"\x1b[c") {
+            answer_da1 = true;
+            i += 3;
+            continue;
+        }
+        // Hold a trailing partial prefix of `\x1b[6n`, `\x1b[c`, or `\x1b[0c` for the next chunk.
+        if rest.len() <= 3
+            && (b"\x1b[6n".starts_with(rest)
+                || b"\x1b[0c".starts_with(rest)
+                || b"\x1b[c".starts_with(rest))
+        {
+            query_carry.extend_from_slice(rest);
+            break;
+        }
+        out.push(scan[i]);
+        i += 1;
+    }
+    (out, answer_cpr, answer_da1)
 }
 
 fn decode_utf8_stream(carry: &mut Vec<u8>, chunk: &[u8]) -> String {
@@ -1551,7 +1604,7 @@ fn resolve_windows_shell_command_args(
             args.push(target_dir);
         }
         if let Some(cmd) = command.filter(|c| !c.is_empty()) {
-            args.push("--".to_string());
+            args.push("--exec".to_string());
             args.push("sh".to_string());
             args.push("-lc".to_string());
             args.push(cmd.to_string());
@@ -1677,7 +1730,7 @@ fn resolve_shell(req: &CreateOrAttachPayload, wsl_distro: Option<&str>) -> (Stri
 
 #[cfg(test)]
 mod tests {
-    use super::{decode_utf8_stream, resolve_windows_shell_command_args, scan_startup_queries};
+    use super::{decode_utf8_stream, filter_startup_queries, resolve_windows_shell_command_args};
 
     fn next_rand(state: &mut u64) -> u64 {
         *state ^= *state << 13;
@@ -1753,12 +1806,15 @@ mod tests {
             stream.extend(std::iter::repeat_n(b'y', post));
 
             let mut carry = Vec::new();
+            let mut filtered_out = Vec::new();
             let mut cpr_hits = 0usize;
             let mut da1_hits = 0usize;
             let mut pos = 0;
             while pos < stream.len() {
                 let step = ((next_rand(&mut rng) % 4) as usize + 1).min(stream.len() - pos);
-                let (cpr, da1) = scan_startup_queries(&mut carry, &stream[pos..pos + step]);
+                let (filtered, cpr, da1) =
+                    filter_startup_queries(&mut carry, &stream[pos..pos + step]);
+                filtered_out.extend_from_slice(&filtered);
                 if cpr {
                     cpr_hits += 1;
                 }
@@ -1767,8 +1823,13 @@ mod tests {
                 }
                 pos += step;
             }
+            filtered_out.extend_from_slice(&carry);
+            let mut expected = Vec::with_capacity(pre + post);
+            expected.extend(std::iter::repeat_n(b'x', pre));
+            expected.extend(std::iter::repeat_n(b'y', post));
             assert_eq!(cpr_hits, usize::from(exp_cpr), "CPR count mismatch for {stream:?}");
             assert_eq!(da1_hits, usize::from(exp_da1), "DA1 count mismatch for {stream:?}");
+            assert_eq!(filtered_out, expected, "stripped bytes mismatch for {stream:?}");
         }
     }
 
@@ -1818,7 +1879,7 @@ mod tests {
         assert_eq!(sh, "wsl.exe");
         assert_eq!(
             args,
-            vec!["-d", "Ubuntu", "--cd", "/home/user/repo", "--", "sh", "-lc", "echo hi"]
+            vec!["-d", "Ubuntu", "--cd", "/home/user/repo", "--exec", "sh", "-lc", "echo hi"]
         );
 
         // UNC path extraction (WSL experimental mode) + non-hijacking of native PowerShell.
