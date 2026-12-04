@@ -110,8 +110,10 @@ function renderMenu(overrides: Record<string, unknown> = {}): string {
     onCopyPaneId: vi.fn(),
     canCopyAgentSessionId: false,
     onCopyAgentSessionId: vi.fn(),
-    // FORK: required prop added upstream after this fork-domain suite was moved here.
+    // FORK: required props added upstream after this fork-domain suite was moved here.
     onRestoreTerminalFocus: vi.fn(),
+    canResumeInNewNativeChat: false,
+    onResumeInNewNativeChat: vi.fn(),
     ...overrides
   }
   return renderToStaticMarkup(React.createElement(TerminalContextMenu, props))

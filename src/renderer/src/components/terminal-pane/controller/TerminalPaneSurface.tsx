@@ -50,6 +50,7 @@ export function TerminalPaneSurface({
     contextMenuCanContinueInNewSession,
     // FORK: side conversation (docs/fork/customizations.md §5.1); surfaced through the context menu.
     contextMenuCanOpenSideConversation,
+    contextMenuCanResumeInChat,
     contextMenuCanToggleChat,
     contextMenuIsChatView,
     cwd,
@@ -60,6 +61,7 @@ export function TerminalPaneSurface({
     handleCancelClose,
     handleConfirmClose,
     handleContextMenuToggleNativeChat,
+    handleContextMenuResumeInChat,
     handlePrimarySelectionAuxClick,
     handlePrimarySelectionMiddleMouseDown,
     handleRemoveTitle,
@@ -238,6 +240,8 @@ export function TerminalPaneSurface({
             canToggleNativeChat={contextMenuCanToggleChat}
             isNativeChatView={contextMenuIsChatView}
             onToggleNativeChat={handleContextMenuToggleNativeChat}
+            canResumeInNewNativeChat={contextMenuCanResumeInChat}
+            onResumeInNewNativeChat={handleContextMenuResumeInChat}
             onCopyAgentSessionContext={() => void contextMenu.onCopyAgentSessionContext()}
             quickCommandHosts={visibleQuickCommandHosts}
             quickCommandHostLoadFailed={quickCommandHostLoadFailed}
