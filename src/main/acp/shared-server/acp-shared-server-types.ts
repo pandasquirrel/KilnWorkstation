@@ -1,6 +1,7 @@
 import type { EventEmitter } from 'node:events'
 import type { Readable, Writable } from 'node:stream'
 import type { z } from 'zod'
+import type { AgentSessionRunPlacementLaunch } from '../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type {
   ManagedProviderProcess,
@@ -67,7 +68,6 @@ export type AcpSharedServerHost = {
   retireForOrphan(): void
   drain(): void
   retireForUnprovenClose(): Promise<boolean>
-  drainForUnprovenClose(): Promise<boolean>
   waitForStop(): Promise<boolean>
   onLeaseDetached(lease: AcpSharedServerLease): void
   releaseLease(lease: AcpSharedServerLease): void
@@ -94,6 +94,11 @@ export type AcpSharedServerProcess = Pick<
 
 export type SpawnAcpSharedServerProcess = (launch: ProviderProcessLaunch) => AcpSharedServerProcess
 
+export type AcpUnprovenRelayOwner = {
+  onExit: (listener: () => void) => void
+  close: () => Promise<boolean>
+}
+
 export type AcpSharedServerRetireMode = 'guard' | 'drain'
 
 export type AcpSharedServerConfig = {
@@ -104,6 +109,8 @@ export type AcpSharedServerConfig = {
   onStopping?: (server: AcpSharedServer, done: Promise<boolean>) => void
   onDiagnostic?: (message: string) => void
   spawnProcess?: SpawnAcpSharedServerProcess
+  managed?: AcpSharedServerProcess
+  relayPlacement?: Extract<AgentSessionRunPlacementLaunch, { kind: 'relayed' }>
   cleanupTemp?: () => Promise<void>
   handshakeTimeoutMs?: number
   sessionCloseTimeoutMs?: number
@@ -111,6 +118,8 @@ export type AcpSharedServerConfig = {
 
 export type AcpSharedServerOpenInput = {
   launch: ProviderProcessLaunch
+  sessionId?: string
+  credentialStoreKey?: string
   prefixArgs?: readonly string[]
   stripArgs?: readonly string[]
   options: AcpAgentConnectionOptions
