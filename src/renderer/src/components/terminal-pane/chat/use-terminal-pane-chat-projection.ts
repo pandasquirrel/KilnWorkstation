@@ -14,7 +14,15 @@ import {
   resolvePaneAgentSessionId
 } from '../../../lib/agent-session/identity/pane-agent-session-id'
 import { canOwnerResolveSleepingAgentId } from '../../../lib/agent-session/identity/sleeping-agent-id-owner'
-import { canPaneOfferResumeInNewChat } from '../../tab-bar/session-actions/tab-session-history-switch'
+import { useAppStore } from '@/store/index'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  canPaneOfferResumeInNewChat,
+  resolvePaneResumeInNewChatOffer
+} from '../../tab-bar/session-actions/tab-session-history-switch'
+import { resolveCliChatResumeSource } from '../../tab-bar/session-actions/cli-chat-resume-source'
+import { runCliChatResume } from '../../tab-bar/session-actions/cli-chat-resume-run'
+// FORK: side-conversation menu gate (docs/fork/customizations.md §5.1).
 import { canOpenSideConversation } from '../terminal-pane-side-conversation'
 
 export function useTerminalPaneChatProjection({
@@ -139,7 +147,8 @@ export function useTerminalPaneChatProjection({
     menuAgentSessionId,
     menuAgentIdAvailable,
     activePaneCanResumeInChat,
-    contextMenuCanOpenSideConversation
+    contextMenuCanOpenSideConversation,
+    contextMenuCanResumeInChat
   } = useAppStoreWithHostStatuses(
     (state, statuses) => ({
       menuAgentSessionId:
@@ -164,7 +173,16 @@ export function useTerminalPaneChatProjection({
         canPaneOfferResumeInNewChat(state, statuses, {
           worktreeId,
           paneKey: makePaneKey(tabId, activeLeafId)
-        })
+        }),
+      // Adopting-only agents (e.g. agy) cannot toggle in place, so the menu falls back to resuming in a new chat.
+      contextMenuCanResumeInChat:
+        contextMenu.open &&
+        !contextMenuCanToggleChat &&
+        contextMenuLeafId !== null &&
+        resolvePaneResumeInNewChatOffer(state, statuses, {
+          worktreeId,
+          paneKey: makePaneKey(tabId, contextMenuLeafId)
+        }) === 'available'
     }),
     shallow
   )
@@ -176,6 +194,19 @@ export function useTerminalPaneChatProjection({
     }
     toggleNativeChatForLeaf(leafId)
   }, [getContextMenuLeafId, toggleNativeChatForLeaf])
+  const handleContextMenuResumeInChat = useCallback(() => {
+    const leafId = getContextMenuLeafId()
+    if (!leafId) {
+      return
+    }
+    const source = resolveCliChatResumeSource(useAppStore.getState(), readRuntimeStatuses(), {
+      tab: { id: tabId, worktreeId },
+      paneKey: makePaneKey(tabId, leafId)
+    })
+    if (source) {
+      void runCliChatResume(source, true)
+    }
+  }, [getContextMenuLeafId, tabId, worktreeId])
   return {
     menuAgentSessionId,
     menuAgentIdAvailable,
@@ -194,6 +225,8 @@ export function useTerminalPaneChatProjection({
     contextMenuCanOpenSideConversation,
     contextMenuCanToggleChat,
     contextMenuIsChatView,
-    handleContextMenuToggleNativeChat
+    handleContextMenuToggleNativeChat,
+    contextMenuCanResumeInChat,
+    handleContextMenuResumeInChat
   }
 }

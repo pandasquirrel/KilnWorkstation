@@ -5,6 +5,7 @@ import { useReducedMotionEnabled } from '../../../../platform/accessibility/use-
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type {
   AskAnswerSelection,
+  NativeChatAnswerSendHooks,
   NativeChatAnswerSource
 } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
@@ -14,6 +15,10 @@ import type { MobileChatPermission } from './mobile-native-chat-permission'
 import { MobileNativeChatQuestion } from './MobileNativeChatQuestion'
 import { MobileNativeChatTerminalAsk } from './MobileNativeChatTerminalAsk'
 import type { MobileNativeChatCollapsedPrompt } from './MobileNativeChatPromptStrip'
+import {
+  MobileNativeChatPromptCardHeaderContext,
+  type MobileNativeChatPromptCardHeader
+} from './MobileNativeChatPromptCardTitle'
 import { mobileChatQuestionKey, type MobileChatQuestion } from './mobile-native-chat-question'
 import { activeMobileNativeChatPrompt } from './use-mobile-prompt-typing-deferral'
 import {
@@ -41,7 +46,9 @@ export function MobileNativeChatPromptCard({
   onRespondPermission,
   question,
   onAnswerQuestion,
-  notice
+  notice,
+  asker,
+  queue
 }: {
   ask?: AskPrompt | null
   askSendSource?: NativeChatAnswerSource
@@ -53,7 +60,7 @@ export function MobileNativeChatPromptCard({
   onAnswerAsk?: (
     prompt: AskPrompt,
     selections: AskAnswerSelection[],
-    onCreated?: (id: string) => void
+    hooks?: NativeChatAnswerSendHooks
   ) => Promise<boolean>
   requiresTerminal?: boolean
   onAnswerInTerminal?: () => void
@@ -68,7 +75,7 @@ export function MobileNativeChatPromptCard({
   onAnswerQuestion?: (text: string, prompt?: MobileChatQuestion['prompt']) => Promise<boolean>
   /** Why the last answer didn't go, shown on the card that sent it. */
   notice?: string | null
-}): React.JSX.Element | null {
+} & MobileNativeChatPromptCardHeader): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const card =
     ask && requiresTerminal ? (
@@ -79,8 +86,8 @@ export function MobileNativeChatPromptCard({
         prompt={ask}
         answerPending={askPending}
         answerSendSource={askSendSource}
-        onAnswer={async (selections, onCreated) => {
-          const accepted = (await onAnswerAsk?.(ask, selections, onCreated)) ?? false
+        onAnswer={async (selections, hooks) => {
+          const accepted = (await onAnswerAsk?.(ask, selections, hooks)) ?? false
           if (accepted && !ask.replyAsMessage) {
             onDismissAsk?.()
           }
@@ -94,7 +101,8 @@ export function MobileNativeChatPromptCard({
           }
           return accepted
         }}
-        onCollapse={onCollapseAsk}
+        // The agent isn't waiting on an async question, so Not now skips it rather than folding.
+        onCollapse={ask.replyAsMessage ? undefined : onCollapseAsk}
         autoFocus={!collapsedPrompt}
         notice={notice}
       />
@@ -137,7 +145,9 @@ export function MobileNativeChatPromptCard({
         pointerEvents={arrival.arriving ? 'none' : 'auto'}
         style={[styles.arrivalLayer, arrival.style]}
       >
-        {card}
+        <MobileNativeChatPromptCardHeaderContext value={asker || queue ? { asker, queue } : null}>
+          {card}
+        </MobileNativeChatPromptCardHeaderContext>
       </Animated.View>
     </PromptCardSlot>
   )
