@@ -106,7 +106,6 @@ docs/**
 !docs/styleguide/**
 !docs/agents-md-refs/
 !docs/agents-md-refs/**
-!docs/agent-skill-sharing-implementation-checklist.md
 !docs/mobile-terminal-shortcut-bar.md
 # FORK: upstream ships tracked docs/reference; un-ignore so lint-staged can re-add formatted files
 !docs/reference/
