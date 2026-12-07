@@ -10,7 +10,7 @@
 > 均生效。例行跟随上游的吸收不需要新决策日志，但暴露了新的吸收高风险触点
 > 时要补第 7 节。
 
-最后更新：2026-12-02（吸收 v1.4.284；修复漏登的 fork 契约守护测试红灯，见 §7.10 第 4 类）
+最后更新：2026-12-07（吸收至 v1.4.293 水位；package.json 版本号改为跟随吸收基线 tag，见 §8、§9）
 
 ## 1. 总览
 
@@ -270,7 +270,7 @@ workflow 自动禁用（只留 vendor-ci/vendor-sync）。
 | 文件关联 ProgID 仍是 `Orca.Markdown`/`Orca.Tabular`                      | 与官方版共享 OpenWith 注册；卸载一方可能清掉另一方关联                                                       | 扩大分发前决定是否改 Kiln ProgID（`config/nsis/orca-installer-hooks.nsh`）                                     |
 | Kiln 自建签名发布 feed                                                   | 更新功能关闭中                                                                                               | 有签名产物后翻转 `FORK_UPSTREAM_UPDATES_ENABLED`，发布指向 fork                                                |
 | 冲突自动解的 A/B/C 档方案（rerere 判法入库 + 红线守卫 + draft PR）       | 冲突仍需人开 issue 后手工解                                                                                  | 用户明确批准后改 vendor-sync 机制（改前必须先问）                                                              |
-| 安装面板版本号显示 1.4.214                                               | 纯展示；上游 main 的 package.json 停在旧版，tag 才跳版                                                       | Kiln 首次自己 cut release                                                                                      |
+| 安装面板版本号（2026-12-07 起跟随基线 tag）                     | 已落地：package.json `version` 在每轮吸收打包前改为基线 tag 号（首个为 1.4.293）；上游 main 不跳版故吸收不撞行，上游 cut release 跳版时借机会重新对齐 | 下次打包：版本号同步到当时的吸收基线；自建签名 feed 后再评估独立 Kiln 版本序列                    |
 | `%APPDATA%\Orca` 里旧 Kiln 混用数据                                      | 2026-11-04 起 Kiln 改用 `%APPDATA%\Kiln`，旧数据未迁移                                                       | 如需迁移，写一次性迁移并明确来源数据归属（可能与官方版混在一起，默认不迁）                                     |
 | macOS terminal-host helper 的品牌名（2026-11-27 起回退为 `Orca Agents`） | 隐私弹窗里 helper 显示上游名而非 Kiln；Windows 主力场景无影响                                                | 上游自洽校验放开常量改写后，连同 `.app` 目录名、sign-ignore 路径一起重新品牌化，并恢复 bundle 测试的 Kiln 断言 |
 | `FORK_UNIT_EXCLUDE` 扩展位（2026-11-27 起为空数组）                      | 无实际排除项，仅保留常量供 check-test-file-runners 引用                                                      | 出现只在 Kiln CI 失败的测试时再填；长期目标是随 runner 架构对齐删除                                            |
@@ -294,3 +294,4 @@ workflow 自动禁用（只留 vendor-ci/vendor-sync）。
 | 2026-11-27 | 吸收 v1.4.257→v1.4.278（4603 commits），27 冲突全部手工解；helper 品牌名临时回退上游；两个 FORK 点确认自然消亡不复活 | 上游 bundle 自洽校验使字面改名失效；dev connector 与旧 PageFrame 挂载点已被上游移除         | §7.9、§8、terminal-pane/orcad 各文件  |
 | 2026-11-27 | 旧 orcad-browser-provider 测试套件不整体迁移，改写为精简 fork 守护测试                                               | 依赖的 test harness 被上游删除，182 行套件复活成本高于守护价值；FORK 断言是唯一需保留的资产 | orcad-browser-provider.fork.test.ts   |
 | 2026-12-02 | fork 守护测试禁止 pin 上游演进版本号；移除契约测试的 daemonProtocolVersion 硬编码                                   | pin 62 被上游升到 67 顶红（#37 起漏登）；身份/对齐/兼容三层断言已覆盖守护意图，pin 只制造反复红灯 | local-build-compatibility-contract.fork.test.ts、§7.10 |
+| 2026-12-07 | package.json 版本号改为跟随吸收基线 tag（1.4.214 → 1.4.293），不再永久停留在旧版                                      | 同号安装包无法区分代码批次；上游 main 不跳版使该行零吸收冲突，tag 号如实反映代码水位；兼容锚点 `SQLITE_PROFILE_RELEASE_FLOOR` 等历史字面量不动 | package.json、§8 |
