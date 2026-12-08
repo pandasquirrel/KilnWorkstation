@@ -10,7 +10,7 @@
 > 均生效。例行跟随上游的吸收不需要新决策日志，但暴露了新的吸收高风险触点
 > 时要补第 7 节。
 
-最后更新：2026-12-07（吸收至 v1.4.293 水位；package.json 版本号改为跟随吸收基线 tag，见 §8、§9）
+最后更新：2026-12-08（恢复并更新 §5.3 super-agent 纲领：上游 Bots 已吸收，评审群组工作流资产立项；版本号跟随基线 tag 见 §8、§9 的 12-07 条）
 
 ## 1. 总览
 
@@ -23,6 +23,7 @@
 | 5   | vendor 跟随机制                 | 每日吸收上游的自动化       | `.github/workflows/vendor-*`、`scripts/vendor/` |
 | 6   | 测试守护                        | 保留/新增的 FORK 测试      | 19 个测试文件                                   |
 | 7   | 自动化编辑器（显式模型字段）    | 自有产品功能               | 1 新文件 + 2 上游文件 + i18n                    |
+| 8   | Super-agent 工作流资产          | 仓库外资产（零 vendor 改动） | `G:/orca/kiln-superagent/`，不进 src 树         |
 
 深改点统一标 `// FORK: <原因>`（NSIS 用 `; FORK:`，YAML/Markdown 用
 `<!-- FORK: -->`），每月用 `git grep -n "FORK:"` 审计，footprint 目标只减不增。
@@ -147,6 +148,88 @@ second-instance 事件。2026-11-04 实测：Kiln 运行中启动 Orca，前台�
   （en.json 由 `sync:localization-catalog` 生成，zh.json 手补）。
 - 上游若实现同类字段，吸收时删除本定制并在决策日志标 superseded。
 
+### 5.3 Super-agent 建设纲领（2026-11-26 立项，2026-12-08 恢复并修订）
+
+**定位：建设跑在上游编排引擎之上的工作流资产（场景配方、护栏、授权
+边界），不建设引擎本身。** 上游已把 super-agent 立为正式设计目标
+（stablyai/orca#37407）；编排子系统 churn 极高（30 天 2239 次文件变更），
+且插件 API 对编排运行时全盲（hook 只见 prompt 文本，不见
+run/gate/dispatch），私改引擎等于永久冲突税且无逃生通道。资产全部放在
+仓库外 `G:/orca/kiln-superagent/`，本仓库零 src 改动、零 FORK 标记。
+
+**六阶段闭环（业内三流派的统一形态，即自适应自治）及当前载体：**
+
+| 阶段 | 内容 | 当前载体 |
+| ---- | ---- | -------- |
+| ① 共议 | 人与 AI 共同讨论、AI 补信息/挑漏洞 | Orca Bots 群（v1.4.278 起吸收）、群内 @ |
+| ② 授权 | 人拍板，形成无歧义指令与边界 | bot 权限模式 Ask for approval、Needs you |
+| ③ 执行 | AI 自主拆解、调度 worker、端到端干完 | `orchestration worker-start`（new-child worktree） |
+| ④ 升级 | 超出授权边界时暂停交还人类 | `orchestration ask`、decision gate |
+| ⑤ 验收 | 人评估结果，合并/驳回 | worker_done 后人审、PR review、群内复核 |
+| ⑥ 留痕 | 决策依据、过程、验收结论可回放 | `kiln-superagent/records/`、bot memory、本文件 §9 |
+
+> 实测修正（2026-11-27，trial-001）：gate 在 1.4.214 无人类通知通道、无
+> 专属 UI，只是编排库 pending 行，消费者是 agent；人机拍板的实际载体是
+> 对话呈递 + coordinator 代 gate-resolve。Bots 落地后改用 Needs you 作为
+> 人机接缝，真刹车必须建在执行路径上（权限模式/worker 任务书护栏）。
+
+**评审群组（2026-12-08 立项，4 bot + 1 group，资产：
+`G:/orca/kiln-superagent/bots/`）：**
+
+| 席位 | 内部名 | 职责 | 裁决权 |
+| ---- | ------ | ---- | ------ |
+| B0 协调记录员 | `b0-scribe` | 主持共议、收口、维护 records 四件套、呈递拍板项 | 无技术裁决权 |
+| B1 需求方案分析员 | `b1-analyst` | 澄清/复现/方案设计/头脑风暴，五段式输出 | 方案推荐权 |
+| B2 安全漏洞审查员 | `b2-sentry` | 安全风险 + 代码漏洞检测 | 安全独立否决 |
+| B3 架构合规守护者 | `b3-gatekeeper` | 合规性 + 结构符合度 + 破坏性/FORK 边界 | 结构独立否决 |
+
+人是唯一拍板者；`absorb-coordinator` 为特邀不常设（带 GitHub 写权限，
+仅 vendor 吸收议题临时入群）。B2/B3 并行独立评审防附和，分歧原文上报。
+群规、编号规则（REQ/BUG/Q/DEC/IDEA）、动作风险矩阵见
+`bots/group-charter.md`；SOUL 红线与本文件禁令逐条对齐。
+
+**成熟度路线（每级驻留 ≥2 周，以"节省的人工注意力"为毕业证据，
+不许越级）：**
+
+- M0 单自动化定时跑、只读护栏（分诊 issue，现状）。
+- M1 单闭环：automation → worker（独立 worktree）→ 阻塞点拦人审 →
+  worker_done。trial-001（FORK 标记只读审计，2026-11-27）已完成首次
+  闭环、零越权；trial-002（含 `orchestration ask` 真阻塞验证）任务书
+  已备待演；群组首次手动演练是 M1 第二次闭环。
+- M2 监督层：外部脚本汇总全部"等人"会话，一条消息看全局；命令面以
+  立项当时 `--help` 实测为准（1.4.293 候选：`orca bot chats`、
+  `orchestration inbox`、`gate-list`；旧文档的 `orca chat list/read`
+  已失效，该版本 `orca chat` 仅余 `rename`）。
+- M3 多 worker DAG + webhook 事件驱动 + token 预算硬封顶；须先有一次
+  被围栏成功拦住的故障演练。
+- ~~M4 上游 bot 原语 GA 后配方迁入官方容器~~：**前提已提前到位**——
+  Bots 域随 v1.4.278（4603 commits）吸收，`src/main/bots/` 当前零 FORK
+  标记；群组直接建在官方原语上，M4 剩余内容仅为外部脚本退役与 footprint
+  复核。
+
+**动作风险矩阵（三档；每次放权先改本表与 group-charter 第 6 节）：**
+
+| 档 | 动作 |
+| -- | ---- |
+| 自动 | 只读调研、群内发言、bot memory 与 records/ 写入、已授权连接器内评论打标签 |
+| 审批（人对本事项明确同意后） | 隔离 worktree 内 worker 改动、建 PR/push 特性分支、对外发言、新增 automation/连接器 |
+| 永久禁止 | merge/push main、rebase/squash、关 issue、仓库设置/分支保护/可见性、启停 workflow、改 `AGENTS.md` 与 `docs/agents-md-refs/`、编排引擎私改 |
+
+token 花费：M0–M1 用量日报，M3 起单运行硬上限 + 月度预算，依托
+ai-usage 插件计量。webhook 占位符未替换前不启用任何 webhook 自动化。
+
+**上下文载体（①→②接缝）：** 共议结论沉淀为 design doc（背景/已确认
+条款/决策日志/开放问题/落盘决定五段式），先以 skill 工作流与
+records/ 文档落地（零 vendor 改动）；产品化的会话内决策面板走插件，
+待上游 bot/编排表面稳定后再评估，不在 native-chat 高 churn 区私改。
+
+**硬性禁令：** 禁止改 `src/main/runtime/orchestration`、
+`src/shared/orchestration`、`src/cli/orchestration`（2026-12-08 核实：
+旧 `src/cli/handlers/orchestration` 路径已不存在）及 orchestration.db
+schema；发现的引擎缺口一律向上游提 issue/PR（已有外部贡献被合入的先例：
+chat CLI 经 stablyai/orca#40836 合入）。上游发送者认证（#17557）未定稿
+前，外部 supervisor 只持最小权限 token。
+
 ## 6. vendor 跟随机制
 
 详见 `scripts/vendor/README.md`（分支拓扑、secret、CI 分片、吸收 SOP、
@@ -261,6 +344,17 @@ workflow 自动禁用（只留 vendor-ci/vendor-sync）。
     #37 因此被临时阻止。draft 只在验证未完成时临时使用。网络受阻时 git 加
     `-c http.proxy=http://127.0.0.1:10808`、gh 前置 `HTTPS_PROXY` 走系统代理，
     直连重试耗尽不要无限等待，代理仍不通才挂 Needs you。
+13. **super-agent/Bots 依赖面（2026-12-08 起）**：评审群组资产在仓库外
+    （`G:/orca/kiln-superagent/`），无文本冲突，但依赖 CLI 契约与 Bots
+    原语稳定。每轮吸收后：① 验证 `orca orchestration --help`、
+    `orca bot --help` 命令面（worker-start、gate-*、ask、inbox、
+    bot chats/reply 等）无缺失；注意 1.4.293 起 `orca chat` 仅余
+    `rename`，旧 `chat list/read` 说法已失效，监督脚本不得引用；② 外部资产对 CLI 输出
+    一律 `--json` 防御性解析，不依赖文本格式；③ Bots 群、权限模式
+    （Ask for approval）、Needs you 行为若有变化，按
+    `kiln-superagent/bots/README.md` 验收清单回归一次；④ 引擎禁区路径
+    再核实（本轮已发现 `src/cli/handlers/orchestration` →
+    `src/cli/orchestration` 的搬迁）。
 
 ## 8. 挂起项与触发条件
 
@@ -275,6 +369,9 @@ workflow 自动禁用（只留 vendor-ci/vendor-sync）。
 | macOS terminal-host helper 的品牌名（2026-11-27 起回退为 `Orca Agents`） | 隐私弹窗里 helper 显示上游名而非 Kiln；Windows 主力场景无影响                                                | 上游自洽校验放开常量改写后，连同 `.app` 目录名、sign-ignore 路径一起重新品牌化，并恢复 bundle 测试的 Kiln 断言 |
 | `FORK_UNIT_EXCLUDE` 扩展位（2026-11-27 起为空数组）                      | 无实际排除项，仅保留常量供 check-test-file-runners 引用                                                      | 出现只在 Kiln CI 失败的测试时再填；长期目标是随 runner 架构对齐删除                                            |
 | vendor-ci 的 3 类环境红灯（2026-11-30 起登记，详见 §7.10）               | main 的 full-test 分片 3、cross-version、windows lock 非全绿；均不覆盖 fork 定制，verify 门禁与 3/4 分片为绿 | 需要 main 形式全绿时走 §7.10 的排除方案；治本需 self-hosted runner 或 promisor 改造，用户明确前不投入          |
+| 评审群组首次演练 + trial-002（M1 第二次闭环）                            | 4 bot SOUL 与 group-charter 已落盘，群尚未在 Kiln UI 创建；trial-002 含 ask 真阻塞验证未演                    | 手动建群（步骤见 `kiln-superagent/bots/README.md`）后用真实小事项走完整共议；两次零事故 + 刹车 100% 有效前不接连接器、不建 automation |
+| 编排引擎/schema 的任何 fork 私改（super-agent 相关）                     | 能力全部经上游原语 + 外部 CLI/skill 组合实现                                                                   | 上游 #37407 外部 supervisor 表面 GA 且编排区 churn 回落之后重新评估（见 §5.3）                                   |
+| design doc 产品化（会话内决策面板插件）                                  | 先用 skill 工作流五段式文档与 records/ 兜底                                                                    | 上游 bot/编排插件表面稳定后立项，native-chat 区重构未收尾前不动                                                  |
 
 ## 9. 决策日志
 
@@ -295,3 +392,4 @@ workflow 自动禁用（只留 vendor-ci/vendor-sync）。
 | 2026-11-27 | 旧 orcad-browser-provider 测试套件不整体迁移，改写为精简 fork 守护测试                                               | 依赖的 test harness 被上游删除，182 行套件复活成本高于守护价值；FORK 断言是唯一需保留的资产 | orcad-browser-provider.fork.test.ts   |
 | 2026-12-02 | fork 守护测试禁止 pin 上游演进版本号；移除契约测试的 daemonProtocolVersion 硬编码                                   | pin 62 被上游升到 67 顶红（#37 起漏登）；身份/对齐/兼容三层断言已覆盖守护意图，pin 只制造反复红灯 | local-build-compatibility-contract.fork.test.ts、§7.10 |
 | 2026-12-07 | package.json 版本号改为跟随吸收基线 tag（1.4.214 → 1.4.293），不再永久停留在旧版                                      | 同号安装包无法区分代码批次；上游 main 不跳版使该行零吸收冲突，tag 号如实反映代码水位；兼容锚点 `SQLITE_PROFILE_RELEASE_FLOOR` 等历史字面量不动 | package.json、§8 |
+| 2026-12-08 | 恢复 super-agent 纲领（§5.3，原 11-26 版曾 park 于未合并分支 ff404df）并立项 4 bot 评审群组；确认 M4 前提随 v1.4.278 Bots 吸收提前到位；引擎禁区 CLI 路径改记为 `src/cli/orchestration` | Bots 原语（群/worker/Needs you）零 FORK 可用，工作流资产放仓库外不增 footprint；实测 gate 无人类通知，刹车改挂权限模式与任务书护栏 | §5.3、§7.13、§8、`G:/orca/kiln-superagent/bots/` |
