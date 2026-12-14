@@ -63,6 +63,7 @@ desktop.ini
 /.cache/vite/
 /.cache/vite.lock/
 /.cache/typecheck/
+/cloud/.cache/typecheck/
 /.cache/fixtures/
 /.cache/check-changed.json
 
@@ -113,6 +114,8 @@ docs/**
 # FORK: fork-only architecture/decision records (docs/fork/customizations.md)
 !docs/fork/
 !docs/fork/**
+!docs/connectors/
+!docs/connectors/**
 
 .stably/*
 !.stably/docs/
@@ -167,3 +170,5 @@ ci-shards/
 
 .local/static-analysis-research/
 .vendor-report.md
+# FORK: oxlint anti-slop plugin cache synced by config/scripts/static-analysis/oxlint-contracts
+.anti-slop-plugin/
