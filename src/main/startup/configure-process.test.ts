@@ -17,7 +17,8 @@ vi.mock('electron', () => {
       disableHardwareAcceleration: vi.fn(),
       commandLine: {
         appendSwitch: vi.fn(),
-        getSwitchValue: vi.fn(() => '')
+        getSwitchValue: vi.fn(() => ''),
+        hasSwitch: vi.fn(() => false)
       }
     },
     shell: { openExternal: vi.fn() }
@@ -33,6 +34,7 @@ describe('patchPackagedProcessPath', () => {
   const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
   const originalHome = process.env.HOME
   const originalPath = process.env.PATH
+  const originalPathCapital = process.env.Path
 
   function setPlatform(platform: NodeJS.Platform): void {
     Object.defineProperty(process, 'platform', {
@@ -54,6 +56,11 @@ describe('patchPackagedProcessPath', () => {
       delete process.env.PATH
     } else {
       process.env.PATH = originalPath
+    }
+    if (originalPathCapital === undefined) {
+      delete process.env.Path
+    } else {
+      process.env.Path = originalPathCapital
     }
   })
 
@@ -129,6 +136,35 @@ describe('patchPackagedProcessPath', () => {
     // #11356: fnm's default Node only backfills; it must not shadow an inherited system Node.
     const fnmAlias = join('C:\\fnm', 'aliases', 'default')
     expect(segments.indexOf(fnmAlias)).toBeGreaterThan(segments.indexOf('C:\\Windows'))
+  })
+
+  // Upstream #64287 semantics kept in the fork-retained suite: package-manager bins are
+  // append-only backfills, runtime shims still lead the inherited PATH.
+  it('prepends Windows shims and appends npm, pnpm, and Yarn bins behind the inherited PATH', async () => {
+    const { app } = await import('electron')
+    const { patchPackagedProcessPath } = await import('./configure-process')
+
+    setPlatform('win32')
+    Object.defineProperty(app, 'isPackaged', { configurable: true, value: true })
+    const home = homedir()
+    const system = 'C:\\Windows\\System32'
+    delete process.env.Path
+    process.env.PATH = system
+
+    patchPackagedProcessPath()
+
+    const segments = (process.env.PATH ?? '').split(';')
+    for (const shim of [join(home, '.volta', 'bin'), join(home, '.local', 'bin')]) {
+      expect(segments.indexOf(shim)).toBeGreaterThan(-1)
+      expect(segments.indexOf(shim)).toBeLessThan(segments.indexOf(system))
+    }
+    for (const fallback of [
+      join(home, 'AppData', 'Roaming', 'npm'),
+      join(home, 'AppData', 'Local', 'pnpm'),
+      join(home, 'AppData', 'Local', 'Yarn', 'bin')
+    ]) {
+      expect(segments.indexOf(fallback)).toBeGreaterThan(segments.indexOf(system))
+    }
   })
 })
 

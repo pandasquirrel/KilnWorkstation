@@ -14,7 +14,7 @@ function getUserDataDir(): string {
     return join(home, 'Library', 'Application Support', 'Kiln')
   }
   if (platform() === 'win32') {
-    return join(process.env.APPDATA ?? home, 'Kiln')
+    return join(process.env.APPDATA?.trim() || home, 'Kiln')
   }
   return join(home, '.config', 'Kiln')
 }

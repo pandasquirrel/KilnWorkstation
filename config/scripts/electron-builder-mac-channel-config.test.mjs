@@ -80,7 +80,10 @@ describe('electron-builder mac channel config', () => {
     withEnv(
       { ORCA_MAC_HOURLY: '1', ORCA_HOURLY_BUILD_VERSION: '1.4.160-hourly.202607281400' },
       (config) => {
-        expect(config.extraMetadata).toEqual({ version: '1.4.160-hourly.202607281400' })
+        // Upstream #62643 adds derived Windows short-version keys; assert the stamped channel version.
+        expect(config.extraMetadata).toEqual(
+          expect.objectContaining({ version: '1.4.160-hourly.202607281400' })
+        )
       }
     )
   })
@@ -101,7 +104,9 @@ describe('electron-builder mac channel config', () => {
     withEnv(
       { ORCA_MAC_ADHOC: '1', ORCA_ADHOC_BUILD_VERSION: '1.4.160-adhoc.20260728140533' },
       (config) => {
-        expect(config.extraMetadata).toEqual({ version: '1.4.160-adhoc.20260728140533' })
+        expect(config.extraMetadata).toEqual(
+          expect.objectContaining({ version: '1.4.160-adhoc.20260728140533' })
+        )
       }
     )
   })
