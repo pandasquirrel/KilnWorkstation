@@ -1,4 +1,4 @@
-// `orca host list`'s relayed WSL hosts: each paired machine's own `mobileRelay.hosts.list`, the
+// `orca host list --include-wsl`'s relayed WSL hosts: each paired machine's own `mobileRelay.hosts.list`, the
 // catalog the desktop window reads. It reports a stopped distro as stopped and never names one in
 // `executionHost`, so listing reaches no WSL host and never wakes one.
 import { MOBILE_RELAY_HOSTS_LIST_METHOD } from '../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
@@ -85,14 +85,16 @@ function toEntry(view: RelayedWslHostView): RelayedWslHostListEntry {
     selector: `--environment ${quoteCliCommandArgument(view.environmentId)}`,
     platform: 'linux',
     server: view.pairedName,
+    // Idle before relay: its machine lists a host it stopped idle as unrelayable (nothing answers
+    // until it wakes), yet it sleeps on purpose and a command that names it wakes it.
     state: view.needsUpdate
       ? 'needs-update'
       : view.stopped
         ? 'stopped'
-        : view.relay !== 'ready'
-          ? 'unavailable'
-          : view.idle
-            ? 'idle'
+        : view.idle
+          ? 'idle'
+          : view.relay !== 'ready'
+            ? 'unavailable'
             : 'ready'
   }
 }
