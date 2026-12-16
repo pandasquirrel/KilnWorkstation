@@ -18,7 +18,7 @@ import type { AutomationAuthorityRef } from '../../../../../shared/automations/o
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { draftExtraAgentArgsNeedFreshSession } from './automation-draft-model'
-import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
+import { agentDetectionTargetForHost } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { NewTabAgentMenuModel } from '@/components/agent/launch-menu/new-tab-agent-menu-model'
 import { useAutomationAgentPickerEntries } from './use-automation-agent-picker-entries'
@@ -70,14 +70,10 @@ export function AutomationAgentLaunchPicker({
   const [catalogAgent, setCatalogAgent] = useState<AgentPickerEntry['agent']>()
   const route = buildAgentLaunchRouteInput(state, { agent: draft.agentId, workspace })
   const host = parseExecutionHostId(route.executionHostId)
-  const detectionTarget: AgentDetectionTarget | undefined =
-    host?.kind === 'runtime'
-      ? { kind: 'runtime', environmentId: host.environmentId, worktreeId: workspace.worktreeId }
-      : host?.kind === 'ssh'
-        ? { kind: 'ssh', connectionId: host.targetId }
-        : host?.kind === 'local'
-          ? { kind: 'local', worktreeId: workspace.worktreeId }
-          : undefined
+  const detectionTarget = useMemo(
+    () => agentDetectionTargetForHost(route.executionHostId, workspace.worktreeId),
+    [route.executionHostId, workspace.worktreeId]
+  )
   const capabilities =
     authority?.kind === 'desktop'
       ? [AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY]
@@ -100,39 +96,30 @@ export function AutomationAgentLaunchPicker({
   const showLegacyArguments =
     surface === 'terminal' &&
     (!modern || Boolean(draft.extraAgentArgs || draft.launchArgumentsInput))
-  const model: NewTabAgentMenuModel = useMemo(
-    () => ({
-      ...(observation.model.state === 'settled'
-        ? observation.model
-        : {
-            state: 'settled' as const,
-            detection: observation.detection,
-            pickerContext: {
-              workspace,
-              executionHostId: route.executionHostId,
-              settings: host?.kind === 'local' ? settings : null,
-              key: observation.contextKey
-            }
-          }),
-      // Automation authors a future launch, independently of today's detected installation.
-      rows: visibleAgents.map(({ id }) => ({
-        kind: 'cli' as const,
+  const model: NewTabAgentMenuModel = useMemo(() => {
+    if (observation.model.state === 'loading') {
+      return observation.model
+    }
+    const visibleIds = new Set(visibleAgents.map((agent) => agent.id))
+    const observedRows = observation.model.rows.filter((row) => visibleIds.has(row.agent))
+    const observedAgents = new Set(observedRows.map((row) => row.agent))
+    const unreadyReason =
+      observation.model.detection.detectedIds === null
+        ? ('check-failed' as const)
+        : ('not-installed' as const)
+    const unreadyRows = visibleAgents
+      .filter(({ id }) => !observedAgents.has(id))
+      .map(({ id }) => ({
+        kind: 'chat-unavailable' as const,
         agent: id,
+        reason: unreadyReason,
         executionHostId: host?.id
       }))
-    }),
-    [
-      observation.model,
-      observation.detection,
-      observation.contextKey,
-      visibleAgents,
-      host?.id,
-      host?.kind,
-      route.executionHostId,
-      settings,
-      workspace
-    ]
-  )
+    return {
+      ...observation.model,
+      rows: [...observedRows, ...unreadyRows]
+    }
+  }, [observation.model, visibleAgents, host?.id])
 
   const observed = useAgentLaunchPickerInventory(
     workspace.worktreeId,
@@ -143,10 +130,12 @@ export function AutomationAgentLaunchPicker({
   // Why a second, one-row inventory: the menu only lists live models while it is open, so a field
   // outside it would fall back to the built-in seed (fable/opus) instead of the host's real list.
   const fieldModel: NewTabAgentMenuModel = useMemo(
-    () => ({
-      ...model,
-      rows: model.rows.filter((row) => row.agent === draft.agentId)
-    }),
+    () =>
+      // FORK: the upstream model became a loading/settled union (#68184-era reshaping);
+      // keep the loading shape as-is and narrow to the drafted agent once settled.
+      model.state === 'settled'
+        ? { ...model, rows: model.rows.filter((row) => row.agent === draft.agentId) }
+        : model,
     [model, draft.agentId]
   )
   const fieldObserved = useAgentLaunchPickerInventory(
