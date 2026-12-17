@@ -48,7 +48,8 @@ export async function DocsHeader() {
             href={SITE_ORIGIN}
             className="flex items-center gap-2.5 text-white transition-opacity hover:opacity-80"
           >
-            <Image src="/docs/logo.svg" alt="" width={32} height={20} priority />
+            {/* FORK: upstream's preload prop adopted (#69515); wordmark stays KILN per the branding decision. */}
+            <Image src="/docs/logo.svg" alt="" width={32} height={20} preload />
             <span className="text-[15px] font-semibold tracking-[-0.02em]">KILN</span>
           </a>
 

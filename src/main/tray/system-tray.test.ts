@@ -124,6 +124,11 @@ vi.mock('./mac-menu-bar-host', () => ({
   reportMenuBarHost: vi.fn()
 }))
 
+// Upstream added an async Linux tray-host gate; default to unregistered so hide stays false.
+vi.mock('./linux-tray-host', () => ({
+  isLinuxTrayHostRegistered: vi.fn(async () => false)
+}))
+
 type TrayModule = typeof SystemTrayModule
 type MenuItem = { label?: string; type?: string; click?: () => void }
 
@@ -307,16 +312,19 @@ describe('createSystemTray', () => {
     expect(warn).toHaveBeenCalledWith('[system-tray] macOS menu bar icon could not be loaded')
   })
 
-  it('is idempotent and remains disabled on Linux', async () => {
+  it('is idempotent; Linux now creates the tray and hides only behind host registration', async () => {
     setPlatform('darwin')
     const { createSystemTray } = await loadModule()
     const options = createOptions()
     expect(createSystemTray(options)).toBe(createSystemTray(options))
     expect(trayInstances).toHaveLength(1)
 
+    // Upstream enabled the Linux tray gated on an async tray-host registration check
+    // (canHideToSystemTray), replacing the old "always null on Linux" behavior.
     setPlatform('linux')
     const linuxModule = await loadModule()
-    expect(linuxModule.createSystemTray(options)).toBeNull()
+    expect(linuxModule.createSystemTray(options)).not.toBeNull()
+    await expect(linuxModule.canHideToSystemTray()).resolves.toBe(false)
   })
 })
 
