@@ -22,7 +22,8 @@ export const UNIT_SETUP_FILES = [
   'config/scripts/test-runtime/environment/vitest-caller-identity-env-setup.ts',
   'config/scripts/test-runtime/environment/inherited-git-env-setup.ts',
   'config/scripts/test-runtime/environment/vitest-process-worker-setup.ts',
-  'config/scripts/test-runtime/environment/vitest-orcad-feature-readiness-reset.ts'
+  'config/scripts/test-runtime/environment/vitest-orcad-feature-readiness-reset.ts',
+  'config/scripts/test-runtime/environment/vitest-headless-emulator-preload.ts'
 ]
 
 // FORK: extension slot for exclusions whose premises only fail on KilnWorkstation's
