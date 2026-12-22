@@ -1,5 +1,5 @@
 import { prepareAgentCliConsent } from '../../agent-cli-update/agent-cli-consent'
-import { nativeTheme, type IpcMainInvokeEvent } from 'electron'
+import type { IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AgentAwakeService } from '../../power/agent-awake-service'
@@ -26,13 +26,25 @@ import {
 import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
 import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
-import { applySettingsUpdateSideEffects } from './settings-update-side-effects'
+
+export type SettingsSetHostEffects = {
+  confirmDisablePasswordReauth?: () => Promise<boolean>
+  onThemeChanged?: (theme: GlobalSettings['theme']) => void
+  applySideEffects?: (args: {
+    store: Store
+    sanitizedArgs: Partial<GlobalSettings>
+    before: GlobalSettings
+    result: GlobalSettings
+  }) => Promise<void> | void
+}
 
 export async function handleSettingsSet(
   store: Store,
-  agentAwakeService: AgentAwakeService | undefined,
+  _agentAwakeService: AgentAwakeService | undefined,
   event: { sender: Pick<IpcMainInvokeEvent['sender'], 'id'> },
-  args: Partial<GlobalSettings>
+  args: Partial<GlobalSettings>,
+  pendingRailSaves?: Set<Promise<GlobalSettings>>,
+  hostEffects?: SettingsSetHostEffects
 ): Promise<{
   sanitizedArgs: Partial<GlobalSettings>
   before: GlobalSettings
@@ -47,6 +59,7 @@ export async function handleSettingsSet(
   delete sanitizedArgs.allowedUncHosts
   // Cooldowns, handled cut identities and floors are written only by the host's account operations.
   delete sanitizedArgs.accountCooldowns
+  delete sanitizedArgs.accountFallbackCooldowns
   delete sanitizedArgs.automaticAccountSwitchHandledCuts
   delete sanitizedArgs.automaticAccountSwitchFloors
   delete sanitizedArgs.automaticAccountSwitchHistory
@@ -129,13 +142,9 @@ export async function handleSettingsSet(
     )
   }
   if (sanitizedArgs.browserPasswordsFillRequiresReauth === false) {
-    const { confirmBrowserPasswordOwner } =
-      await import('../../browser-passwords/browser-password-reauth')
     if (
       store.getSettings().browserPasswordsFillRequiresReauth !== true ||
-      !(await confirmBrowserPasswordOwner('turn off saved password fill authentication', {
-        always: true
-      }))
+      !(await hostEffects?.confirmDisablePasswordReauth?.())
     ) {
       delete sanitizedArgs.browserPasswordsFillRequiresReauth
     }
@@ -146,19 +155,60 @@ export async function handleSettingsSet(
     notifyListeners: true,
     originWebContentsId: event.sender.id
   }
-  const result = saveConsent
-    ? await saveConsent(event.sender.id)
-    : 'alwaysForceDeleteWorktrees' in sanitizedArgs ||
-        'alwaysForceDeletePreservedBranches' in sanitizedArgs
-      ? await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
-      : store.updateSettings(sanitizedArgs, updateOptions)
+  const enablingRailAndInbox =
+    sanitizedArgs.experimentalAppRail === true && sanitizedArgs.experimentalActivityCenter === true
+  let result: GlobalSettings
+  if (saveConsent) {
+    result = await saveConsent(event.sender.id)
+  } else if (enablingRailAndInbox) {
+    // A native menu edit can land while this write waits for an earlier profile save.
+    const edited = new Set<string>()
+    const unsubscribe = store.onSettingsChanged((updates) => {
+      for (const key of Object.keys(updates)) {
+        edited.add(key)
+      }
+    })
+    let superseded = false
+    try {
+      const save = store.updateSettingsAndFlush(sanitizedArgs, {
+        ...updateOptions,
+        shouldUpdate: (current) => {
+          superseded = Object.entries(sanitizedArgs).some(([key, requested]) => {
+            const value = Reflect.get(current, key)
+            return (
+              !Object.is(value, requested) &&
+              (edited.has(key) || !Object.is(value, Reflect.get(before, key)))
+            )
+          })
+          return !superseded
+        }
+      })
+      pendingRailSaves?.add(save)
+      try {
+        result = await save
+      } finally {
+        pendingRailSaves?.delete(save)
+      }
+    } finally {
+      unsubscribe()
+    }
+    if (superseded) {
+      throw new Error('App rail preferences changed while saving')
+    }
+  } else if (
+    'alwaysForceDeleteWorktrees' in sanitizedArgs ||
+    'alwaysForceDeletePreservedBranches' in sanitizedArgs
+  ) {
+    result = await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
+  } else {
+    result = store.updateSettings(sanitizedArgs, updateOptions)
+  }
   if (args.theme) {
-    nativeTheme.themeSource = store.getSettings().theme
+    hostEffects?.onThemeChanged?.(store.getSettings().theme)
   }
   // Enter side effects synchronously after persisting so proxy request barriers activate before yielding.
-  await applySettingsUpdateSideEffects({
+  await hostEffects?.applySideEffects?.({
     store,
-    agentAwakeService,
     sanitizedArgs,
     before,
     result

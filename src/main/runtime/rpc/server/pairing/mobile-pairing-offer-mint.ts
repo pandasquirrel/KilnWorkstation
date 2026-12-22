@@ -11,6 +11,7 @@ import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-f
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { DeviceRegistry } from './device-registry'
 import { isExpiredPairingOffer } from './device-entry'
+import { hasPendingMobileOfferRequiringRotation } from './pairing-offer-expiry'
 import type { PairingOfferPrerequisites } from './pairing-offer-prerequisites'
 import {
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
@@ -29,7 +30,9 @@ export type AutomaticMobilePairingArgs = {
   rotate?: boolean
   offerTtlMs?: number
   createdByDeviceId?: string
-  reach?: RuntimePairingReach
+  reach: RuntimePairingReach
+  /** A new offer that leaves every other one as it is. */
+  separate?: boolean
 }
 
 export type AutomaticMobilePairingHost = {
@@ -50,6 +53,7 @@ export type AutomaticMobilePairingHost = {
     createdByDeviceId?: string
     reach?: RuntimePairingReach
     deviceId?: string
+    separate?: boolean
   }) =>
     | PairingOfferUnavailable
     | {
@@ -101,20 +105,23 @@ export async function mintAutomaticMobilePairingOffer(
     return prerequisites
   }
   const registry = prerequisites.deviceRegistry
-  const pending = registry.getPendingDevice('mobile', args.offerTtlMs, [], args.createdByDeviceId)
-  const switchingPendingMode = registry.hasPendingMobileOfferRequiringRotation(
-    'automatic',
-    pending != null,
-    args.createdByDeviceId
-  )
-  // Rotate unbound legacy automatic rows or reach widenings instead of reusing them in place.
-  const needsReachWiden =
-    pending?.pairingReach === 'this-computer' && (args.reach ?? 'network') === 'network'
+  const pending = args.separate
+    ? null
+    : registry.getPendingDevice('mobile', args.offerTtlMs, [], args.createdByDeviceId)
+  const switchingPendingPolicy =
+    !args.separate &&
+    hasPendingMobileOfferRequiringRotation(
+      registry.listPendingDevices('mobile', args.createdByDeviceId),
+      {
+        connectionMode: 'automatic',
+        hasReusablePending: pending != null,
+        reach: args.reach,
+        createdByDeviceId: args.createdByDeviceId
+      }
+    )
+  // Unbound legacy automatic rows cannot be re-shown.
   const needsRotation = Boolean(
-    args.rotate ||
-    switchingPendingMode ||
-    needsReachWiden ||
-    (pending != null && pending.relayBinding === undefined)
+    args.rotate || switchingPendingPolicy || (pending != null && pending.relayBinding === undefined)
   )
   const reusingPending = !needsRotation && pending != null
   const candidateDeviceId = reusingPending ? pending.deviceId : randomUUID()

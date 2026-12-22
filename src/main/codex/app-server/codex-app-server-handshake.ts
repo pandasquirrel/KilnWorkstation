@@ -4,8 +4,8 @@ import type { CodexAppServerConnection } from './codex-app-server-connection-typ
 export async function initializeCodexAppServerConnection(
   connection: CodexAppServerConnection,
   timeoutMs: number | null
-): Promise<void> {
-  await connection.request(
+): Promise<unknown> {
+  const result = await connection.request(
     'initialize',
     {
       // FORK: identify as the fork product to Codex; the internal name keeps its wire value.
@@ -21,4 +21,5 @@ export async function initializeCodexAppServerConnection(
     { timeoutMs }
   )
   connection.notify('initialized')
+  return result
 }
