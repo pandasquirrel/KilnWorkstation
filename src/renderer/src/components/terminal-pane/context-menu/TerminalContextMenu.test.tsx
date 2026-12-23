@@ -114,6 +114,7 @@ function renderMenu(overrides: Record<string, unknown> = {}): string {
     onRestoreTerminalFocus: vi.fn(),
     canResumeInNewNativeChat: false,
     onResumeInNewNativeChat: vi.fn(),
+    draftPaneKey: null,
     ...overrides
   }
   return renderToStaticMarkup(React.createElement(TerminalContextMenu, props))
