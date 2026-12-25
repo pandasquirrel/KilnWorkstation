@@ -14,6 +14,9 @@ vi.mock('electron', () => {
       quit: vi.fn(),
       exit: vi.fn(),
       isPackaged: false,
+      // FORK: upstream's orca-root-trace reads app.getName() to build the appData root;
+      // the fork's name is Kiln, matching the packaged userData isolation.
+      getName: vi.fn(() => 'Kiln'),
       disableHardwareAcceleration: vi.fn(),
       commandLine: {
         appendSwitch: vi.fn(),

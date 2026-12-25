@@ -1,4 +1,5 @@
 import { useMemo, useRef } from 'react'
+import { RestorePaneDraftMenuItem } from './RestorePaneDraftMenuItem'
 import {
   Clipboard,
   Copy,
@@ -43,6 +44,7 @@ import { TerminalQuickCommandsSubmenu } from '../quick-commands/TerminalQuickCom
 import { AddToChatSubmenu } from '../../native-chat/selection-quotes/AddToChatMenu'
 import type { TerminalPaneAgentIdCopy } from './terminal-pane-context-menu-types'
 import { CopyOrcaIdMenuItem } from '../../native-chat/pane/actions/NativeChatCopyOrcaSessionIdMenuItem'
+import { CliChatResumeMenuItem } from '../../tab-bar/session-actions/CliChatResumeMenuItem'
 
 type TerminalContextMenuProps = {
   open: boolean
@@ -74,6 +76,7 @@ type TerminalContextMenuProps = {
   /** True when this pane may switch between the terminal and native chat views.
    *  Structured sessions are excluded — they have no terminal underneath. */
   canToggleNativeChat: boolean
+  draftPaneKey: string | null
   isNativeChatView: boolean
   onToggleNativeChat: () => void
   /** Agents that cannot toggle in place may still continue their conversation in a new chat. */
@@ -181,6 +184,7 @@ function TerminalContextMenuItems({
   onOpenSideConversation,
   onForkAgentSession,
   canToggleNativeChat,
+  draftPaneKey,
   isNativeChatView,
   onToggleNativeChat,
   canResumeInNewNativeChat,
@@ -275,6 +279,7 @@ function TerminalContextMenuItems({
         {t('auto.components.terminal.pane.TerminalContextMenu.8a7ddb8b8a', 'Fork Agent Session…')}
       </DropdownMenuItem>
       <AgentSessionContextCopyMenuItem onSelect={onCopyAgentSessionContext} />
+      {draftPaneKey && <RestorePaneDraftMenuItem paneKey={draftPaneKey} />}
       {canToggleNativeChat ? (
         <DropdownMenuItem onSelect={onToggleNativeChat}>
           {isNativeChatView ? <SquareTerminal /> : <MessageSquare />}
@@ -289,10 +294,7 @@ function TerminalContextMenuItems({
           ) : null}
         </DropdownMenuItem>
       ) : canResumeInNewNativeChat ? (
-        <DropdownMenuItem onSelect={onResumeInNewNativeChat}>
-          <MessageSquare />
-          {t('components.tab.bar.SortableTabContextMenu.switchToChatView', 'Continue in chat')}
-        </DropdownMenuItem>
+        <CliChatResumeMenuItem Item={DropdownMenuItem} onSelect={onResumeInNewNativeChat} />
       ) : null}
       <DropdownMenuSeparator />
       <DropdownMenuItem className="whitespace-nowrap" onSelect={onSplitRight}>
