@@ -94,7 +94,11 @@ afterEach(() => {
   rmSync(tempDir, { recursive: true, force: true })
 })
 
-describe('relocated daemon host path budget', () => {
+// FORK: retained after upstream deleted this Windows suite (docs/fork/customizations.md §7.5).
+// The fixture renames trees through the `\\?\` extended-length prefix and depends on Windows
+// MAX_PATH semantics, which the host filesystem — not the simulated process.platform — decides,
+// so the suite only runs on a Windows runner.
+describe.skipIf(process.platform !== 'win32')('relocated daemon host path budget', () => {
   it('falls back to the install-dir host instead of copying a host conpty cannot load from', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     useLocalAppData(join(tempDir, 'l'.repeat(DAEMON_HOST_NATIVE_PATH_BUDGET - tempDir.length)))
@@ -108,7 +112,8 @@ describe('relocated daemon host path budget', () => {
     const overBudget = join(dirname(hostRoot), `build-${'x'.repeat(200)}`)
     // The fixture deliberately exceeds MAX_PATH, so rename through the extended-length prefix.
     renameWithRetry(`\\\\?\\${hostRoot}`, `\\\\?\\${overBudget}`)
-    expect(getRelocatedDaemonHost()).toBeNull()
+    // FORK: upstream #57347 made the reader async; await it so the assertion sees the host, not a Promise.
+    await expect(getRelocatedDaemonHost()).resolves.toBeNull()
 
     expect(await materializedHostRoot()).not.toBe(overBudget)
     expect(publishedBuilds()).toHaveLength(2)
