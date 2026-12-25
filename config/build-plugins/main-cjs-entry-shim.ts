@@ -1,11 +1,16 @@
 import type { Plugin } from 'vite'
+import { ORCA_APP_ID } from '../../src/shared/remote-runtime/orcad-distribution/local-build-compatibility'
 import { createInheritedOrcaIdentityDropBanner } from './inherited-orca-identity-banner'
 
 const MAIN_RUNTIME_FILE_NAME = 'main-runtime.js'
 const MAIN_RUNTIME_MAP_FILE_NAME = `${MAIN_RUNTIME_FILE_NAME}.map`
 const MAIN_COMPILE_CACHE_DIRNAME = 'node-compile-cache'
 const GENERATE_COMPILE_CACHE_ENV = 'ORCA_GENERATE_COMPILE_CACHE'
-const MACOS_COMPILE_CACHE_APP_ID = 'com.stablyai.orca'
+// FORK: read the bundle id from the compatibility contract (single source of truth, kept in
+// sync with the electron-builder appId) instead of inlining upstream's, so the shipped macOS
+// per-user cache lands under the fork's own Caches directory and stays prunable by
+// pruneStaleMacMainCompileCaches, which resolves the same constant.
+const MACOS_COMPILE_CACHE_APP_ID = ORCA_APP_ID
 
 /** Enable the shipped portable compile cache beside app.asar, or per-user cache on macOS, before requiring main-runtime.js. */
 export function createMainCompileCacheEnableBanner(): string {
