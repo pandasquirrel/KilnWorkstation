@@ -25,6 +25,11 @@ import {
 } from './secondary-scan-directive-pattern.mjs'
 
 const SOURCE_FILE_PATTERN = /\.(?:[cm]?[jt]sx?)$/
+// FORK: generated bundles are machine-emitted (e.g. mobile postinstall builds
+// mermaid-page-engine.generated.ts from the upstream package), so a finding in one cannot be
+// fixed by hand — the next regeneration would drop the edit. Skip them in this gate the same
+// way growth-rule-scope.mjs already skips generated code.
+const GENERATED_SOURCE_PATTERN = /\.generated\.[cm]?[jt]sx?$/
 const ROOT_CODE_QUALITY_IGNORED_PREFIXES = ['cloud/']
 const CASTING_RULE = 'typescript/consistent-type-assertions'
 const CASTING_DISABLE_PATTERN =
@@ -443,7 +448,14 @@ export function main(
   root = process.cwd(),
   requestedBase = process.argv.slice(2).find((argument) => argument !== '--')
 ) {
-  const { comparisonBase, rangesByFile } = collectAddedLineRanges(root, requestedBase)
+  const { comparisonBase, rangesByFile: changedRangesByFile } = collectAddedLineRanges(
+    root,
+    requestedBase
+  )
+  // FORK: one filter here keeps every scan below (oxlint, ast-grep, casting SAFETY) agreeing.
+  const rangesByFile = new Map(
+    [...changedRangesByFile].filter(([file]) => !GENERATED_SOURCE_PATTERN.test(file))
+  )
   const files = [...rangesByFile.keys()]
   if (files.length === 0) {
     console.log(
