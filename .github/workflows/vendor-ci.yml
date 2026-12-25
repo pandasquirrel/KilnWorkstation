@@ -121,8 +121,10 @@ jobs:
     timeout-minutes: 60
     steps:
       # blob:none like upstream pr.yml: commit graph + tags are required, but
-      # historical blobs are lazy-fetched on demand (the fork origin holds all
-      # objects and acts as the promisor), saving ~89% of the clone.
+      # historical blobs are lazy-fetched on demand, saving ~89% of the clone.
+      # FORK: the checkout remote (origin = the fork) cannot serve upstream-only
+      # historical blobs, so the promisor used by tests/e2e/cross-version-wire
+      # must be `upstream`; see "Point the snapshot promisor at upstream" below.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -148,6 +150,21 @@ jobs:
           git remote add upstream https://github.com/stablyai/orca.git
           git -c protocol.version=2 fetch --filter=blob:none upstream \
             --tags --prune "+refs/heads/main:refs/remotes/upstream/main"
+      # FORK: prepareReleaseSnapshotSource() lazy-fetches the blobs missing under a
+      # released tag by asking the FIRST remote flagged as a promisor. actions/checkout
+      # marks origin (the fork) as that promisor, but the fork never held upstream's
+      # historical blobs, so upload-pack answers "not our ref" and every cross-version
+      # test on main dies in "Historical source preparation". Drop origin's flag and
+      # point it at `upstream`, which holds those objects and advertises the release tags.
+      # Git's own lazy fetch is unaffected: it resolves through extensions.partialClone
+      # (still origin), which this step deliberately does not touch — it is echoed so a
+      # run can prove that.
+      - name: Point the snapshot promisor at upstream
+        run: |
+          git config --unset-all remote.origin.promisor
+          git config remote.upstream.promisor true
+          echo "promisor remotes:" && git config --get-regexp '^remote[.].*[.]promisor$'
+          echo "git default promisor (extensions.partialClone): $(git config --get extensions.partialClone || echo none)"
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build:packages
       - run: node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=node
