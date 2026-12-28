@@ -15,7 +15,9 @@ describe.skipIf(process.platform === 'win32').each(['darwin', 'linux'])(
       const resources = join(app, mac ? 'Resources' : 'resources')
       const name = mac ? 'orca' : 'orca-ide'
       const launcher = join(resources, 'bin', name)
-      const electron = join(app, mac ? 'MacOS/Orca' : 'orca-ide')
+      // FORK: resources/darwin/bin/orca execs "$CONTENTS/MacOS/Kiln" (the bundle executable
+      // follows productName), so the stub Electron binary must carry the fork's name.
+      const electron = join(app, mac ? 'MacOS/Kiln' : 'orca-ide')
       const metadata = join(resources, 'app.asar.unpacked/out/package.json')
       for (const file of [launcher, electron, metadata]) {
         mkdirSync(dirname(file), { recursive: true })

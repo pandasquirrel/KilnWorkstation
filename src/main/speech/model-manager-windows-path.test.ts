@@ -21,6 +21,29 @@ vi.mock('electron', () => ({
   }
 }))
 
+// FORK: upstream moved migration onto a worker thread that copies and digest-verifies each file
+// (speech-migration-file.ts). Its entry only exists in a built layout — here it fails with
+// `Cannot find module .../speech-migration-worker-entry.js` — and the digest check can never pass
+// for this suite's size-correct placeholder files, while what the suite pins is the fork's Windows
+// root selection. Stand in for that step by copying the legacy file into place.
+vi.mock('./speech-migration-file', async () => {
+  const { copyFileSync, rmSync } = await import('node:fs')
+  return {
+    prepareSpeechMigrationFile: async ({
+      path,
+      source
+    }: {
+      path: string
+      source?: string
+    }) => {
+      if (source) {
+        rmSync(path, { force: true })
+        copyFileSync(source, path)
+      }
+    }
+  }
+})
+
 // Desktop app environment supplies ModelManager's userData.
 beforeEach(() => installFakeAppEnvironment({ getPath: (name) => appGetPathMock(name) }))
 
