@@ -1,4 +1,3 @@
-import { globSync } from 'node:fs'
 import { defaultExclude } from 'vitest/config'
 
 // Why one constant: the cross-version-wire job runs this directory, so a new file there runs with no list to update.
@@ -27,16 +26,18 @@ export const UNIT_SETUP_FILES = [
   'config/scripts/test-runtime/environment/vitest-headless-emulator-preload.ts'
 ]
 
-// FORK: extension slot for exclusions whose premises only fail on KilnWorkstation's
-// CI (replaced upstream workflows, GitHub-hosted vs custom runner images). Empty
-// since the 2026-11 absorb: every previously listed test was removed upstream.
-// check-test-file-runners.mjs imports this; keep the slot rather than re-plumbing it.
-export const FORK_UNIT_EXCLUDE = []
+// xterm's own tests run under src/packages/xterm/vitest.config.mts.
+export const VENDORED_XTERM_TESTS = 'src/packages/xterm/**'
 
-export const UNIT_EXCLUDE = [...defaultExclude, `${CROSS_VERSION_WIRE_DIR}**`, ...FORK_UNIT_EXCLUDE]
+export const UNIT_EXCLUDE = [...defaultExclude, `${CROSS_VERSION_WIRE_DIR}**`, VENDORED_XTERM_TESTS]
 
-export function discoverUnitFiles(root = process.cwd()) {
-  return globSync(UNIT_INCLUDE, { cwd: root, exclude: UNIT_EXCLUDE })
-    .map((file) => file.replaceAll('\\', '/'))
-    .sort()
-}
+// FORK: files that fail only on KilnWorkstation's CI images and run in no fork lane. They are
+// excluded where selection actually happens (config/vitest.config.ts exclude, mirrored by
+// check-test-file-runners.mjs) rather than in UNIT_EXCLUDE, because since upstream #83603 every
+// UNIT_EXCLUDE entry must be claimed by a dedicated workflow job.
+// Recovery: drop an entry once vendor-ci's full-test runs on upstream's runner image
+// (ubuntu-24.04-arm) and the suite passes, or upstream stops sourcing /etc/profile.
+// See docs/fork/customizations.md §7 item 10 and §8.
+export const FORK_VITEST_EXCLUDE = [
+  'src/main/daemon/shell-readiness/testing/bash-prompt-command-composition.test.ts'
+]

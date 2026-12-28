@@ -177,8 +177,10 @@ describe('TerminalContextMenu', () => {
       onContinueAgentSessionInNewSession
     })
 
+    // FORK: upstream renamed the item label to 'Hand Off to Agent' in
+    // src/renderer/src/components/agent-session-continuation/AgentSessionContinuationMenuItem.tsx.
     const handoffItem = items.list.find(
-      (item) => childrenText(item.children) === 'Hand off to agent'
+      (item) => childrenText(item.children) === 'Hand Off to Agent'
     )
     expect(handoffItem).toBeDefined()
 
