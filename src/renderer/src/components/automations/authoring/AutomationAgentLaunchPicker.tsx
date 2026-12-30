@@ -33,6 +33,7 @@ import {
   editsSupplementalArguments
 } from './automation-launch-draft'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 
 function legacyArgumentsDraft(draft: AutomationDraft): AutomationDraft {
   return {
@@ -40,7 +41,9 @@ function legacyArgumentsDraft(draft: AutomationDraft): AutomationDraft {
     extraAgentArgs:
       draft.launchArgumentsInput?.kind === 'legacy'
         ? draft.launchArgumentsInput.value
-        : (automationLegacyArguments(draft.agentId, draft) ?? '')
+        : isTuiAgent(draft.agentId)
+          ? (automationLegacyArguments(draft.agentId, draft) ?? '')
+          : ''
   }
 }
 
@@ -101,7 +104,7 @@ export function AutomationAgentLaunchPicker({
     if (observation.model.state === 'loading') {
       return observation.model
     }
-    const visibleIds = new Set(visibleAgents.map((agent) => agent.id))
+    const visibleIds = new Set<string>(visibleAgents.map((agent) => agent.id))
     const observedRows = observation.model.rows.filter((row) => visibleIds.has(row.agent))
     const observedAgents = new Set(observedRows.map((row) => row.agent))
     const unreadyReason =
@@ -126,7 +129,7 @@ export function AutomationAgentLaunchPicker({
     workspace.worktreeId,
     model,
     modern,
-    catalogAgent ?? draft.agentId
+    catalogAgent ?? (isTuiAgent(draft.agentId) ? draft.agentId : undefined)
   )
   // Why a second, one-row inventory: the menu only lists live models while it is open, so a field
   // outside it would fall back to the built-in seed (fable/opus) instead of the host's real list.
@@ -143,7 +146,9 @@ export function AutomationAgentLaunchPicker({
     workspace.worktreeId,
     fieldModel,
     modern,
-    draft.agentId
+    // The draft's agent id widened upstream to a catalog id union; the inventory hook still
+    // takes a TuiAgent, so narrow with the same guard this file already uses above.
+    isTuiAgent(draft.agentId) ? draft.agentId : undefined
   )
   const fieldEntry = fieldObserved.find((entry) => entry.agent === draft.agentId)
   const { entries, draftForEntry } = useAutomationAgentPickerEntries(

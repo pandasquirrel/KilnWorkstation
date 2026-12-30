@@ -8,6 +8,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { agentLaunchSetupCatalogState } from '@/components/agent/agent-launch-setup-option-rows'
 import { agentPickerModels } from '../../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
 import { agentPickerEffectiveChoices } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -129,16 +130,22 @@ export function AutomationModelField({
     : defaultChoiceLabel
 
   const apply = (next: string | null): void => {
-    onDraftChange((current) =>
-      pickAutomationLaunch(
+    onDraftChange((current) => {
+      const agentId = current.agentId
+      // The draft's agent id widened upstream to a catalog id union; the launcher still takes a
+      // TuiAgent, so leave the draft untouched instead of inventing a fallback agent.
+      if (!isTuiAgent(agentId)) {
+        return current
+      }
+      return pickAutomationLaunch(
         current,
-        current.agentId,
+        agentId,
         { ...pickerDraft, acceptedEdits: { choices: { model: next } } },
         undefined,
         true,
         surface
       )
-    )
+    })
   }
 
   return (
