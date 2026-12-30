@@ -998,7 +998,8 @@ module.exports = {
       {
         from: 'native/computer-use-windows/runtime.ps1',
         to: 'computer-use-windows/runtime.ps1'
-      }
+      },
+      featureWallResources
     ]
   },
   nsis: {
@@ -1080,7 +1081,8 @@ module.exports = {
       {
         from: 'native/menu-bar-macos/.build/release/Orca Menu Bar.app',
         to: 'Orca Menu Bar.app'
-      }
+      },
+      featureWallResources
     ],
     // macOS 26 UNUserNotificationCenter aborts helpers launched from Resources; execute from Contents/MacOS (#7929).
     extraFiles: [
@@ -1187,7 +1189,8 @@ module.exports = {
       {
         from: 'native/linux-launcher-badge/launcher-badge.py',
         to: 'linux-launcher-badge/launcher-badge.py'
-      }
+      },
+      featureWallResources
     ],
     // Keep local artifacts aligned with the release pipeline.
     target: ['AppImage', 'deb', 'rpm'],
