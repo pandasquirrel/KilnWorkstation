@@ -9,17 +9,17 @@ import {
   joinWorktreePath,
   normalizePosixUnderRoot
 } from './import-candidate-paths'
-import { parseJsonWithoutByteOrderMark } from '../../../../../shared/text/byte-order-mark'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
-export type PackageSubpathRule = {
+type PackageSubpathRule = {
   prefix: string
   suffix: string
   hasWildcard: boolean
   targets: readonly string[]
 }
-export type PackageSubpathConfig = { pkgDirRel: string; rules: readonly PackageSubpathRule[] }
-export type PackageSubpathMatchResult = { matched: boolean; candidates: string[] }
+type PackageSubpathConfig = { pkgDirRel: string; rules: readonly PackageSubpathRule[] }
+type PackageSubpathMatchResult = { matched: boolean; candidates: string[] }
 
 const MAX_PACKAGE_JSON_BYTES = 256 * 1024
 const MAX_ANCESTOR_DEPTH = 64
@@ -41,8 +41,9 @@ export function clearPackageSubpathImportsCache(): void {
   inFlightReads.clear()
 }
 
+// Node 25.4 and 24.14 accept `#/` subpaths, so `"#/*": "./src/*"` stands in for an `@/*` alias.
 function isValidSubpathKey(key: string): boolean {
-  return key.startsWith('#') && key !== '#' && !key.startsWith('#/')
+  return key.startsWith('#') && key !== '#'
 }
 
 /** Parses Node.js `package.json` `"imports"` subpath rules (`#...`) scoped to `pkgDirRel`. */

@@ -5,7 +5,9 @@ import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-pl
 import { useMobileFoldedRequestMail } from '../bot-cards/mobile-bot-request-folded-mail'
 import { View } from 'react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { RowBoundary } from '../../../../components/feedback/RowBoundary'
 import { MobileBotUpdateGroupRow } from '../messages/MobileBotUpdateGroupRow'
+import { MobileNativeChatUnreadableLine } from '../messages/MobileNativeChatUnreadableRow'
 import type { MobileNativeChatTurnDisclosureResult } from '../turn-state/mobile-native-chat-turn-disclosure-types'
 import type { useMobileNativeChatRowRenderer } from './use-mobile-native-chat-row-renderer'
 import { MOBILE_NATIVE_CHAT_GAP } from './mobile-native-chat-row-gaps'
@@ -103,22 +105,21 @@ export function useMobileBotUpdateList(
           style={gap > 0 ? { paddingTop: gap } : undefined}
         >
           <MobileNativeChatTimeStamp fontScale={fontScale} />
-          <MobileBotUpdateGroupRow
-            group={group}
-            fontScale={fontScale}
-            renderMember={(row, stamped) => (
-              // In a sheet each update says its own time, not the group's.
-              <MobileNativeChatStampContext
-                value={
-                  stamped && row.timestamp !== null
-                    ? { from: row.timestamp, to: row.timestamp }
-                    : null
-                }
-              >
-                {renderItem({ item: row, index: projection?.indexOf.get(row.id) ?? 0 })}
-              </MobileNativeChatStampContext>
-            )}
-          />
+          <RowBoundary
+            of={[group]}
+            fallback={<MobileNativeChatUnreadableLine fontScale={fontScale} />}
+          >
+            <MobileBotUpdateGroupRow
+              group={group}
+              fontScale={fontScale}
+              renderMember={(row) => (
+                // The stamp is the group's; its sheet says each update's own time.
+                <MobileNativeChatStampContext value={null}>
+                  {renderItem({ item: row, index: projection?.indexOf.get(row.id) ?? 0 })}
+                </MobileNativeChatStampContext>
+              )}
+            />
+          </RowBoundary>
         </View>
       )
     },

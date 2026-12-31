@@ -1,8 +1,8 @@
 import {
   activePaneIsCoveredByNativeChat,
   paneIsCoveredByNativeChat
-} from '@/components/terminal-pane/chat/native-chat-covered-pane'
-import { isTerminalImeInputContextRefocusPending } from '@/components/terminal-pane/input/ime/terminal-ime-input-context-refresh'
+} from '@/lib/pane-manager/pane-focus/native-chat-covered-pane'
+import { isTerminalImeInputContextRefocusPending } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { resolveLeafIdForManager } from '@/lib/pane-manager/pane-key-resolution'
 
@@ -15,7 +15,7 @@ export type RegisteredTerminalTab = {
   getTabWideAgentHintLeafId: () => string | null
 }
 
-export type RegisteredTerminalTabKey = string
+type RegisteredTerminalTabKey = string
 
 const registeredTabs = new Map<RegisteredTerminalTabKey, RegisteredTerminalTab>()
 const tabRegisteredAt = new Map<RegisteredTerminalTabKey, number>()
@@ -37,10 +37,7 @@ export function subscribeMountedTerminalTabChanges(
   }
 }
 
-export function registeredTerminalTabKey(
-  worktreeId: string,
-  tabId: string
-): RegisteredTerminalTabKey {
+function registeredTerminalTabKey(worktreeId: string, tabId: string): RegisteredTerminalTabKey {
   return `${worktreeId}\0${tabId}`
 }
 

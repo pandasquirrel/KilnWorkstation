@@ -106,10 +106,13 @@ second-instance 事件。2026-11-04 实测：Kiln 运行中启动 Orca，前台�
 
 - 总开关：`src/shared/fork-updates.ts` 的 `FORK_UPSTREAM_UPDATES_ENABLED`
   ——生产 `false`；测试运行时 `true`（上游更新逻辑的测试覆盖保持有效）。
-- 三处短路：`updater/lifecycle/updater-setup.ts`（打包后不装配 autoUpdater、
-  release feed 指向 fork）、`updater-menu-checks.ts`（手动检查回
-  `not-available`，本地构建检查保留）、`updater-scheduling.ts`（后台检查
-  立即返回 false）。守护测试：`src/main/updater/updater.fork-updates-disabled.test.ts`。
+- 后台检查总闸（2026-12-28 上游重组后）：`updater/lifecycle/updater-settings.ts` 的
+  `areBackgroundChecksEnabled()` —— `FORK_UPSTREAM_UPDATES_ENABLED && effectiveMode() !== 'off'`。
+  上游把调度/监控拆进 `updater/checks/`（`update-checks.ts`、`update-check-monitors.ts`、
+  `update-check-schedule.ts`）后，全部调用点都经这一个方法，故一处守护覆盖整片；旧的
+  `updater-scheduling.ts`、`updater-menu-checks.ts` 已被上游删除。
+- 其余短路：`updater/lifecycle/updater-setup.ts`（dev-channel 构建列表返回空、release feed
+  指向 fork）。守护测试：`src/main/updater/updater.fork-updates-disabled.test.ts`。
 - 打包 `publish` 指向 `pandasquirrel/KilnWorkstation`
   （`config/electron-builder.config.cjs`）。
 - 重新启用的前提：Kiln 自己的签名发布产物 + feed 就绪；届时翻转开关并处理
@@ -308,15 +311,27 @@ workflow 自动禁用（只留 vendor-ci/vendor-sync）。
    - **已自然消亡的 FORK 点（footprint 净减，不要复活）**：dev connector
      （上游移除该 source）、AutomationRunDetailsPage 面包屑 Kiln（PageFrame
      重构移除挂载点）。
-10. **main 上 vendor-ci 的已知环境红灯（2026-11-30 定性，非 fork 代码回归）**：
-    - `full-test` 分片 3 的 6 个失败：`bash-prompt-command-composition`（5，
-      纯上游测试、fork 零改动，依赖定制 `ubuntu-slim` runner 的 bash-preexec
-      行为，标准 ubuntu-latest 不满足；Windows 本地 skip）与
-      `daemon-host-path-budget`（1，Windows conpty 概念在 Linux runner 不成立，
-      Windows 本地通过）。根因是 fork 无上游组织级定制 runner。
-    - `cross-version-test` 的 2 个失败：partial clone 的 promisor remote 指向
-      fork origin，缺上游历史 tag 对象（`upload-pack: not our ref`）；fork 无
-      自身发布序列，该测试矩阵全部是上游版本兼容性。
+10. **main 上 vendor-ci 的已知环境红灯（2026-11-30 定性；2026-12-25/12-28 逐套件复核修订）**：
+    - `full-test` 的 `bash-prompt-command-composition`（5 例，纯上游测试、fork 零改动，
+      Windows 本地 skip）。**归因订正**：并非"依赖定制 `ubuntu-slim` runner"——上游
+      `unit-tests.yml` 的 unit lane 默认 runner 是 `ubuntu-24.04-arm`（hosted），
+      `ubuntu-slim` 只出现在 docs/node-server 等 lane。真实机制是标准 ubuntu-latest 镜像的
+      `/etc/profile` 链把 `PROMPT_COMMAND` 预置为 `__systemd_osc_context_precmdline`
+      （本仓 0 命中），而该测试的 rcfile 会 `source /etc/profile`、只剥 `BASH_ENV/ENV`
+      不剥 `PROMPT_COMMAND`，派发器遂捕获到宿主注入的钩子。
+      **排除机制（2026-12-28 起）**：上游 `0e2e2ccbe08 (#83603)` 废除 advisory unit
+      selection 后，`UNIT_EXCLUDE` 的每一项都被 `check-test-file-runners.mjs` 要求有
+      dedicated job 认领，因此 fork 排除不再走 `FORK_UNIT_EXCLUDE`，改为
+      `ci-unit-files.mjs` 导出的 `FORK_VITEST_EXCLUDE`：由 `config/vitest.config.ts`
+      两条 exclude 分支实际生效，并被 `check-test-file-runners.mjs` 纳入 unit runner
+      排除模型（避免"审计以为会被跑"的静默漏洞）。恢复条件见 §8 同项。
+    - `daemon-host-path-budget`（Windows conpty 概念在 Linux runner 不成立）**已由 PR #56
+      修复**：补 `await`（上游 #57347 把 `getRelocatedDaemonHost` 改异步后保留测试跨平台
+      真失败）并加 `skipIf(非 win32)`。
+    - `cross-version-test`：partial clone 的 promisor 指向 fork origin、缺上游历史 tag
+      对象（`upload-pack: not our ref`）**已由 PR #58 止血**（取回上游 tag 后 unset origin
+      的 promisor 并显式指向 upstream），合并后 main push 已转绿；长期修法仍是 harness
+      依次尝试各 promisor。
     - `lock (windows-2025)` 的 node-gyp 失败：标准 runner 编译
       `@vscode/windows-process-tree` 的长期环境问题，自 2026-11-04 起 main 一直
       如此，非 required 检查，不阻塞 PR 合并。
@@ -330,8 +345,8 @@ workflow 自动禁用（只留 vendor-ci/vendor-sync）。
       任何守护价值。**教训：fork 守护测试只 pin fork 自己拥有的身份字段，禁止
       pin 上游持续演进的版本号。**
     - 处置原则：这些不覆盖任何 fork 定制，吸收时不要当作冲突回归排查；若需要
-      main 全绿，用 `FORK_UNIT_EXCLUDE`（vitest 与 mirror 审计同时豁免）和
-      job 级 `if: false` 处理，排除项必须带恢复条件注释。
+      main 全绿，用 `FORK_VITEST_EXCLUDE`（vitest 与 mirror 审计同时生效）和
+      job 级 `if: false` 处理，排除项必须带恢复条件注释；不要再写 `UNIT_EXCLUDE`。
 11. **吸收 PR 必须开在 `vendor/sync-latest` 分支（2026-12-01 实测教训）**：
     vendor-ci.yml 的 verify job 对 `head_ref == vendor/sync-latest` 用上游足迹
     基线（`ORCA_CODE_QUALITY_BASE=merge-base(upstream)`），合并进来的上游 lint
@@ -367,7 +382,7 @@ workflow 自动禁用（只留 vendor-ci/vendor-sync）。
 | 安装面板版本号（2026-12-07 起跟随基线 tag）                     | 已落地：package.json `version` 在每轮吸收打包前改为基线 tag 号（首个为 1.4.293）；上游 main 不跳版故吸收不撞行，上游 cut release 跳版时借机会重新对齐 | 下次打包：版本号同步到当时的吸收基线；自建签名 feed 后再评估独立 Kiln 版本序列                    |
 | `%APPDATA%\Orca` 里旧 Kiln 混用数据                                      | 2026-11-04 起 Kiln 改用 `%APPDATA%\Kiln`，旧数据未迁移                                                       | 如需迁移，写一次性迁移并明确来源数据归属（可能与官方版混在一起，默认不迁）                                     |
 | macOS terminal-host helper 的品牌名（2026-11-27 起回退为 `Orca Agents`） | 隐私弹窗里 helper 显示上游名而非 Kiln；Windows 主力场景无影响                                                | 上游自洽校验放开常量改写后，连同 `.app` 目录名、sign-ignore 路径一起重新品牌化，并恢复 bundle 测试的 Kiln 断言 |
-| `FORK_UNIT_EXCLUDE` 扩展位（2026-11-27 起为空数组）                      | 无实际排除项，仅保留常量供 check-test-file-runners 引用                                                      | 出现只在 Kiln CI 失败的测试时再填；长期目标是随 runner 架构对齐删除                                            |
+| `FORK_VITEST_EXCLUDE`（2026-12-28 起，取代 `FORK_UNIT_EXCLUDE`）          | `src/main/daemon/shell-readiness/testing/bash-prompt-command-composition.test.ts`——标准 ubuntu-latest 的 `/etc/profile` 注入 `__systemd_osc_context_precmdline` 污染 `PROMPT_COMMAND`，与 fork 定制无关（详见 §7 第 10 类） | 恢复条件任一满足即删除该条目：`full-test` runner 对齐上游 unit lane（`ubuntu-24.04-arm`）后复跑绿，或上游该测试不再 `source /etc/profile`／改剥 `PROMPT_COMMAND`；长期目标仍是清空。注意不要再塞进 `UNIT_EXCLUDE`：#83603 后该项必须有 dedicated job 认领，否则 `check-test-file-runners` 会失败 |
 | vendor-ci 的 3 类环境红灯（2026-11-30 起登记，详见 §7.10）               | main 的 full-test 分片 3、cross-version、windows lock 非全绿；均不覆盖 fork 定制，verify 门禁与 3/4 分片为绿 | 需要 main 形式全绿时走 §7.10 的排除方案；治本需 self-hosted runner 或 promisor 改造，用户明确前不投入          |
 | 评审群组首次演练 + trial-002（M1 第二次闭环）                            | 4 bot SOUL 与 group-charter 已落盘，群尚未在 Kiln UI 创建；trial-002 含 ask 真阻塞验证未演                    | 手动建群（步骤见 `kiln-superagent/bots/README.md`）后用真实小事项走完整共议；两次零事故 + 刹车 100% 有效前不接连接器、不建 automation |
 | 编排引擎/schema 的任何 fork 私改（super-agent 相关）                     | 能力全部经上游原语 + 外部 CLI/skill 组合实现                                                                   | 上游 #37407 外部 supervisor 表面 GA 且编排区 churn 回落之后重新评估（见 §5.3）                                   |

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native'
-import { Check, MessageCircleQuestion } from 'lucide-react-native'
+import { Check } from 'lucide-react-native'
 import type {
   NativeChatAnswerSendHooks,
   NativeChatAnswerSource,
@@ -35,8 +35,7 @@ import { MobileNativeChatAskOptionRow } from './MobileNativeChatAskOptionRow'
 import { MobileNativeChatOptionPreviewSheet } from '../session-options/MobileNativeChatOptionPreviewSheet'
 import {
   mobileNativeChatAskStylesSheet as stylesSheet,
-  PROMPT_CARD_TEXT_INSET,
-  TITLE_GLYPH_SIZE
+  PROMPT_CARD_TEXT_INSET
 } from './MobileNativeChatAsk.styles'
 import { useMobileNativeChatReplyScroll } from './use-mobile-native-chat-reply-scroll'
 import { useThemedStyles } from '../../../../theme/themed-styles'
@@ -106,11 +105,10 @@ export function MobileNativeChatAsk({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const micLive = isAskMicLive(askDictation)
-  const [index, setIndex] = useState(0)
+  const [index, setIndex] = useState(() => drafts?.step ?? 0)
   const questionKey = questionKeys?.[index] ?? String(index)
-  const { scrollRef, inputRef, revealReply, scrollProps } = useMobileNativeChatReplyScroll(
-    askDictation?.activeQuestionKey === questionKey
-  )
+  const { scrollRef, inputRef, revealReply, scrollProps, questionPin } =
+    useMobileNativeChatReplyScroll(askDictation?.activeQuestionKey === questionKey)
   const [viewedOption, setViewedOption] = useState<number | null>(null)
   // Which footer control started the in-flight operation, so its busy state lands there.
   const [busyControl, setBusyControl] = useState<'confirm' | 'cancel'>('confirm')
@@ -144,9 +142,7 @@ export function MobileNativeChatAsk({
     setOtherText(carry(otherText, (qi) => answers.seeds[qi]?.other ?? ''))
     const at = questionKeys.indexOf(shownKeys[index]!)
     setIndex(Math.max(0, at))
-    if (at === -1) {
-      setStepsGone((count) => count + 1)
-    }
+    setStepsGone((count) => (at === -1 ? count + 1 : count))
     setViewedOption(null)
     // React renders again at once with the carried state; this pass's lines no longer match it.
     return null
@@ -157,6 +153,7 @@ export function MobileNativeChatAsk({
     inputRef.current?.blur()
     scrollRef.current?.scrollTo({ y: 0, animated: false })
     setIndex(next)
+    drafts?.onStep?.(next(index))
   }
 
   // A question with no options is answered by typing alone.
@@ -299,6 +296,7 @@ export function MobileNativeChatAsk({
           style={styles.tabs}
           contentContainerStyle={styles.tabsContent}
           keyboardShouldPersistTaps="always"
+          accessibilityRole="tablist"
         >
           {prompt.questions.map((qq, i) => (
             <Pressable
@@ -310,6 +308,8 @@ export function MobileNativeChatAsk({
                 pressed && pressedStyle
               ]}
               disabled={submitting || micLive}
+              accessibilityRole="tab"
+              aria-selected={i === index}
               onPress={() => {
                 showStep(() => i)
               }}
@@ -327,13 +327,7 @@ export function MobileNativeChatAsk({
 
       <ScrollView {...scrollProps} style={styles.scroll} keyboardShouldPersistTaps="always">
         <MobileNativeChatPromptCardTitle
-          icon={
-            <MessageCircleQuestion
-              size={TITLE_GLYPH_SIZE}
-              color={colors.agentQuestion}
-              strokeWidth={2}
-            />
-          }
+          pin={questionPin}
           onFold={collapse}
           onCancel={prompt.replyAsMessage && onCancel && (() => void cancel('cancel'))}
           foldDisabled={hold.sending}
@@ -396,22 +390,24 @@ export function MobileNativeChatAsk({
       </ScrollView>
 
       <View style={styles.footer}>
-        <MobileNativeChatPromptCardNotNow
-          // Folding writes nothing; a card that can't fold declines instead.
-          onFold={collapse}
-          onCancel={onCancel ? () => void cancel('cancel') : undefined}
-          pending={cancelBusy}
-          disabled={hold.sending}
-        />
-        {(notice ?? askFiles?.notice ?? hidden.removal) ? (
-          <Text style={styles.notice} accessibilityRole="alert">
-            {notice ?? askFiles?.notice ?? hiddenCharacterRemovalNotice(hidden.removal!, t)}
-          </Text>
-        ) : total > 1 ? (
-          <Text style={styles.progress}>
-            {progressLabel?.(answerCount(), total) ?? `${index + 1}/${total}`}
-          </Text>
-        ) : null}
+        <View style={styles.footerStart}>
+          <MobileNativeChatPromptCardNotNow
+            // Folding writes nothing; a card that can't fold declines instead.
+            onFold={collapse}
+            onCancel={onCancel ? () => void cancel('cancel') : undefined}
+            pending={cancelBusy}
+            disabled={hold.sending}
+          />
+          {(notice ?? askFiles?.notice ?? hidden.removal) ? (
+            <Text style={[styles.notice, styles.footerWords]} accessibilityRole="alert">
+              {notice ?? askFiles?.notice ?? hiddenCharacterRemovalNotice(hidden.removal!, t)}
+            </Text>
+          ) : total > 1 ? (
+            <Text style={[styles.progress, styles.footerWords]}>
+              {progressLabel?.(answerCount(), total) ?? `${index + 1}/${total}`}
+            </Text>
+          ) : null}
+        </View>
         <MobileNativeChatPromptCardSend
           label={
             (confirmSkips && isLast) || confirmLabel === 'submit'

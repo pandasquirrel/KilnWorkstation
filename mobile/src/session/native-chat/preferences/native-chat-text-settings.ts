@@ -205,8 +205,15 @@ export function updateNativeChatTextSettings(
   return hydrated ? save() : hydration.then(save)
 }
 
-export function resetNativeChatTextSettings(): Promise<void> {
-  return persist(null, null)
+/** Puts the defaults back; returns what puts the person's choices back, or null when there are none. */
+export function resetNativeChatTextSettings(): (() => void) | null {
+  const { settings, stored } = snapshot
+  if (!stored) {
+    return null
+  }
+  const font = pickedFont
+  void persist(null, null)
+  return () => void persist(settings, font)
 }
 
 /** The settings, and whether any are saved (Reset has nothing to do otherwise). */
@@ -231,6 +238,11 @@ export function useNativeChatTextSettingsFollowingShell(): NativeChatTextSetting
 
 export function nativeChatFontScale(size: number): number {
   return size / BASE_TEXT_SIZE
+}
+
+/** The saved text size as a scale, for what sits outside the transcript's pinch. */
+export function useNativeChatFontScale(): number {
+  return nativeChatFontScale(useNativeChatTextSettings().size)
 }
 
 export function nativeChatFontFamily(font: NativeChatFont): string | undefined {

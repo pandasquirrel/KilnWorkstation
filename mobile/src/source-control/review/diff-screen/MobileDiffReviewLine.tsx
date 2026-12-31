@@ -242,11 +242,9 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
 
 /** Renders one code line's worth of a known string, so the list can size its columns and scaled row height to the code font. */
 export function MobileDiffReviewCharWidthProbe({
-  onCharWidth,
-  onLineHeight
+  onMeasure
 }: {
-  onCharWidth: (width: number) => void
-  onLineHeight?: (height: number) => void
+  onMeasure: (measured: { charWidth: number; lineHeight: number }) => void
 }) {
   const styles = useThemedStyles(stylesSheet)
   return (
@@ -257,9 +255,9 @@ export function MobileDiffReviewCharWidthProbe({
       style={[styles.codeText, styles.probe]}
       onLayout={(event) => {
         const { width, height } = event.nativeEvent.layout
-        onCharWidth(width / PROBE_TEXT.length)
-        if (height > 0) {
-          onLineHeight?.(height)
+        // A list not laid out yet, e.g. under another screen, has nothing to measure.
+        if (width > 0 && height > 0) {
+          onMeasure({ charWidth: width / PROBE_TEXT.length, lineHeight: height })
         }
       }}
     >
@@ -292,7 +290,7 @@ export function mobileDiffReviewNumberWidth(digits: number, charWidth: number): 
   return Math.ceil(digits * charWidth + NUMBER_PADDING)
 }
 
-// The page lets long lines run and the file scroll sideways under pinned cells (Kelvin's choice over wrapping).
+// The page lets long lines run and the file scroll sideways under pinned cells, instead of wrapping lines.
 const webPinned: ViewStyle =
   Platform.OS === 'web'
     ? {
@@ -339,6 +337,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingRight: 6,
     textAlign: 'right',
     color: colors.diffLineNumber,
+    ...(Platform.OS === 'web' ? { whiteSpace: 'nowrap' as const } : {}),
     ...type.codeDense
   },
   addedNumber: {
