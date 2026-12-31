@@ -8,9 +8,9 @@ import {
 } from '../session-fork/terminal-agent-session-fork'
 import { prepareAgentSessionContinuationFromPane } from '../session-continuation/terminal-agent-session-continuation'
 import { openSideConversationFromPane } from '../terminal-pane-side-conversation'
-import type { AgentSessionContinuationRequest } from '../../../../../shared/agent-session/conversation-context/agent-session-continuation'
+import type { AgentSessionContinuationRequest } from '#shared/agent-session/conversation-context/agent-session-continuation'
 
-export type TerminalPaneMenuAgentSessionContext = {
+type TerminalPaneMenuAgentSessionContext = {
   paneCwdRef: React.RefObject<PaneCwdMap>
   tabId: string
   worktreeId: string
@@ -20,7 +20,7 @@ export type TerminalPaneMenuAgentSessionContext = {
   onAgentSessionContinuationReady: (request: AgentSessionContinuationRequest) => void
 }
 
-export const forkAgentSessionFromMenuPane = async (
+const forkAgentSessionFromMenuPane = async (
   context: TerminalPaneMenuAgentSessionContext,
   pane: ManagedPane | null
 ): Promise<void> => {
@@ -36,7 +36,7 @@ export const forkAgentSessionFromMenuPane = async (
 
 let latestContinuationRequestId = 0
 
-export const continueAgentSessionFromMenuPane = async (
+const continueAgentSessionFromMenuPane = async (
   context: TerminalPaneMenuAgentSessionContext,
   pane: ManagedPane | null
 ): Promise<void> => {
@@ -62,7 +62,7 @@ export const continueAgentSessionFromMenuPane = async (
   }
 }
 
-// Copy standalone bounded context without fork framing or opening the fork dialog (#5020).
+// FORK: side conversation forks the pane into a split without opening the fork dialog (§5.1).
 export const openSideConversationFromMenuPane = (
   context: Pick<TerminalPaneMenuAgentSessionContext, 'tabId' | 'worktreeId'>,
   pane: ManagedPane | null
@@ -72,9 +72,8 @@ export const openSideConversationFromMenuPane = (
   }
 }
 
-export const copyAgentSessionContextFromMenuPane = async (
-  pane: ManagedPane | null
-): Promise<void> => {
+// Copy standalone bounded context without fork framing or opening the fork dialog (#5020).
+const copyAgentSessionContextFromMenuPane = async (pane: ManagedPane | null): Promise<void> => {
   if (!pane) {
     return
   }
